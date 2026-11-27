@@ -1,0 +1,3 @@
+# Run Sentinel once a day at 06:15 UTC (after the US close and after crypto's daily candle closes).
+# Edit the path, then install with: crontab -e
+15 6 * * * cd /path/to/sentinel-bot && /usr/bin/python3 -m sentinel run >> data/cron.log 2>&1

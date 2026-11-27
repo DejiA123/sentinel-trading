@@ -1,0 +1,19 @@
+# Copy to config.toml and edit.
+
+broker = "alpaca"        # "alpaca" (US stocks, ETFs, crypto) or "binance" (crypto spot, long only)
+mode = "paper"           # "paper" = practice account. "live" = real money (also needs SENTINEL_LIVE_CONFIRM, see README)
+
+# Alpaca stocks: "SPY", "QQQ", "AAPL". Alpaca crypto: "BTC/USD", "ETH/USD".
+# Binance: "BTCUSDT", "ETHUSDT" (all with the same quote currency).
+symbols = ["SPY", "QQQ", "BTC/USD"]
+
+allow_shorts = false     # Alpaca stocks only. Binance spot and Alpaca crypto cannot short.
+data_dir = "data"        # bot memory, journal, equity history and daily reports
+alpaca_feed = "iex"      # free data feed; "sip" if your Alpaca plan includes it
+
+[risk]
+risk_pct = 1.0           # % of the account lost if a trade's stop is hit
+max_position_pct = 25    # largest single position, % of the account
+max_open_positions = 4
+max_daily_loss_pct = 3   # no new trades after the account falls this much in a day
+max_drawdown_pct = 15    # no new trades once the account is this far below its peak
