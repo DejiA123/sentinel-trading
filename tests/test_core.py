@@ -50,6 +50,8 @@ def test_entry_blocks():
     assert entry_block_reason(8_400, 8_500, 10_000, 0, lim).startswith("drawdown")
     assert entry_block_reason(10_000, 10_000, 10_000, 2, lim).startswith("already")
     assert entry_block_reason(10_000, 10_000, 10_000, 1, lim) is None
+    off = RiskLimits(max_daily_loss_pct=0)
+    assert entry_block_reason(9_000, 10_000, 10_000, 0, off) is None  # daily stop switched off
 
 
 def test_live_needs_explicit_confirmation(monkeypatch):

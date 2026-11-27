@@ -10,5 +10,5 @@ data_dir = "data"
 risk_pct = 1.0           # each trade is sized so hitting its safety exit loses €1 of €100
 max_position_pct = 100   # never uses more than the money in the account (no leverage)
 max_open_positions = 1   # one trade at a time, so two losses can't happen at once
-max_daily_loss_pct = 1   # down €1 today: no new trades until tomorrow
+max_daily_loss_pct = 0   # off: a losing day does not stop it from trading
 max_drawdown_pct = 5     # down €5 from the best balance: stops opening trades so you can review
