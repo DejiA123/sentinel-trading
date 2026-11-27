@@ -1,0 +1,14 @@
+# €100 account, losses kept to about 1%. Copy to config.toml to use it.
+
+broker = "binance"       # crypto in euros
+mode = "paper"           # practice money first; see README "Going live"
+symbols = ["BTCEUR"]     # Bitcoin priced in euros
+allow_shorts = false     # buy only: no betting on falls, no borrowed money
+data_dir = "data"
+
+[risk]
+risk_pct = 1.0           # each trade is sized so hitting its safety exit loses €1 of €100
+max_position_pct = 100   # never uses more than the money in the account (no leverage)
+max_open_positions = 1   # one trade at a time, so two losses can't happen at once
+max_daily_loss_pct = 1   # down €1 today: no new trades until tomorrow
+max_drawdown_pct = 5     # down €5 from the best balance: stops opening trades so you can review
