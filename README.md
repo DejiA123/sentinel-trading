@@ -112,6 +112,8 @@ If either step 2 or step 3 is missing, the bot refuses to connect to a live acco
 
 | Path | Contents |
 |---|---|
+| `dashboard/index.html` | Sentinel Desk dashboard: open it in a browser to see the AI's daily call and profit and loss |
+| `HANDOFF.md` | Project status and next steps |
 | `sentinel/strategy.py` | Chart reading and scoring |
 | `sentinel/indicators.py` | EMA, RSI, ATR, ADX, MACD, 20-day channel (each value uses only past bars) |
 | `sentinel/risk.py` | Position sizing and account limits |

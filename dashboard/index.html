@@ -1,0 +1,648 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+</head>
+<body>
+<title>Sentinel Trading Desk</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&family=IBM+Plex+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600&display=swap">
+<style>
+/* Layout: trading terminal. Controls bar, KPI strip, chart + AI call side panel, equity curve, journal + trade log. Dark-first. */
+:root{
+  --bg:#0d1117; --panel:#141a23; --panel-2:#1a2230; --line:#253044; --fg:#e4e9f2; --muted:#8a97ad;
+  --accent:#e8b04b; --accent-ink:#1a1206; --up:#2fbf8a; --down:#ef5a6f; --info:#6aa8ff;
+  --f-display:"Chakra Petch", "IBM Plex Sans", system-ui, sans-serif;
+  --f-body:"IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --f-mono:"JetBrains Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  color-scheme:dark;
+}
+@media (prefers-color-scheme: light){ :root:not([data-theme="dark"]){
+  --bg:#f3f5f9; --panel:#ffffff; --panel-2:#eef1f6; --line:#d8dee8; --fg:#121826; --muted:#5b6678;
+  --accent:#b57a12; --accent-ink:#ffffff; --up:#0e9466; --down:#d23b52; --info:#2f6fd6; color-scheme:light } }
+:root[data-theme="light"]{
+  --bg:#f3f5f9; --panel:#ffffff; --panel-2:#eef1f6; --line:#d8dee8; --fg:#121826; --muted:#5b6678;
+  --accent:#b57a12; --accent-ink:#ffffff; --up:#0e9466; --down:#d23b52; --info:#2f6fd6; color-scheme:light }
+
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--fg);font-family:var(--f-body);font-size:14px;line-height:1.45;
+  padding-left:max(16px, env(safe-area-inset-left, 0px));padding-right:max(16px, env(safe-area-inset-right, 0px));padding-block:18px 32px}
+.wrap{max-width:1360px;margin:0 auto;display:flex;flex-direction:column;gap:14px}
+.num{font-family:var(--f-mono);font-variant-numeric:tabular-nums}
+.up{color:var(--up)} .down{color:var(--down)} .muted{color:var(--muted)}
+
+header{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px}
+.brand{display:flex;align-items:center;gap:12px}
+.mark{width:34px;height:34px;border-radius:8px;background:var(--accent);display:grid;place-items:center}
+.mark svg{display:block}
+h1{font-family:var(--f-display);font-weight:700;font-size:22px;letter-spacing:.04em;margin:0;text-transform:uppercase}
+.sub{color:var(--muted);font-size:12.5px}
+.pill{display:inline-flex;align-items:center;gap:7px;padding:5px 11px;border-radius:999px;border:1px solid var(--line);background:var(--panel);font-size:12px;color:var(--muted)}
+.dot{width:7px;height:7px;border-radius:50%;background:var(--accent)}
+.dot.live{background:var(--up);box-shadow:0 0 0 3px color-mix(in srgb, var(--up) 25%, transparent)}
+
+.controls{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px}
+.field{display:flex;flex-direction:column;gap:4px;min-width:0}
+.field label,.label{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+select,input[type=number]{background:var(--panel-2);color:var(--fg);border:1px solid var(--line);border-radius:7px;padding:7px 9px;font:inherit;font-size:13px;min-width:0}
+input[type=number]{width:110px;font-family:var(--f-mono)}
+.check{display:flex;align-items:center;gap:7px;font-size:13px;padding-bottom:7px}
+button,.filebtn{font:inherit;font-size:13px;font-weight:600;border-radius:7px;padding:8px 13px;border:1px solid var(--line);background:var(--panel-2);color:var(--fg);cursor:pointer;display:inline-flex;align-items:center;gap:6px}
+button:hover,.filebtn:hover{border-color:var(--accent)}
+button.primary{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+button:focus-visible,.filebtn:focus-within,select:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.filebtn input{position:absolute;opacity:0;width:1px;height:1px}
+.spacer{flex:1 1 20px}
+
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+.kpi{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:11px 13px;display:flex;flex-direction:column;gap:3px;min-width:0}
+.kpi .v{font-family:var(--f-mono);font-variant-numeric:tabular-nums;font-size:20px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.kpi.hero{background:linear-gradient(160deg,color-mix(in srgb,var(--accent) 16%,var(--panel)),var(--panel));border-color:color-mix(in srgb,var(--accent) 45%,var(--line))}
+.kpi.hero .v{font-size:24px}
+.kpi .s{font-size:12px;color:var(--muted)}
+
+.main{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:14px}
+@media (max-width:980px){.main{grid-template-columns:minmax(0,1fr)}}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px;min-width:0}
+.card h2{font-family:var(--f-display);font-size:14px;letter-spacing:.08em;text-transform:uppercase;margin:0;font-weight:600}
+.cardhead{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px}
+.legend{display:flex;flex-wrap:wrap;gap:12px;font-size:12px;color:var(--muted)}
+.legend i{display:inline-block;width:14px;height:3px;border-radius:2px;vertical-align:middle;margin-right:5px}
+#priceChart{height:430px}
+#equityChart{height:230px}
+@media (max-width:600px){#priceChart{height:320px}}
+
+.call{display:flex;flex-direction:column;gap:12px}
+.signal{border-radius:9px;padding:14px;border:1px solid var(--line);background:var(--panel-2);display:flex;flex-direction:column;gap:6px}
+.signal .act{font-family:var(--f-display);font-size:26px;font-weight:700;letter-spacing:.05em}
+.signal.long{border-color:color-mix(in srgb,var(--up) 55%,var(--line))} .signal.long .act{color:var(--up)}
+.signal.short{border-color:color-mix(in srgb,var(--down) 55%,var(--line))} .signal.short .act{color:var(--down)}
+.meter{height:8px;border-radius:5px;background:linear-gradient(90deg,var(--down),var(--panel) 50%,var(--up));position:relative;border:1px solid var(--line)}
+.meter b{position:absolute;top:-4px;width:3px;height:14px;background:var(--fg);border-radius:2px;transform:translateX(-50%)}
+.meterlab{display:flex;justify-content:space-between;font-size:11px;color:var(--muted)}
+.plan{display:grid;grid-template-columns:auto 1fr;gap:5px 12px;font-size:13px}
+.plan dt{color:var(--muted)} .plan dd{margin:0;text-align:right;font-family:var(--f-mono);font-variant-numeric:tabular-nums}
+.reasons{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:7px;font-size:13px}
+.reasons li{display:grid;grid-template-columns:18px 1fr;gap:6px}
+.reasons .tag{font-family:var(--f-mono);font-weight:600;text-align:center}
+
+.grid2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px}
+@media (max-width:980px){.grid2{grid-template-columns:minmax(0,1fr)}}
+.tablewrap{overflow-x:auto;max-height:420px;overflow-y:auto}
+table{width:100%;border-collapse:collapse;font-size:12.5px}
+th{position:sticky;top:0;background:var(--panel);text-align:left;font-weight:500;color:var(--muted);font-size:11px;letter-spacing:.06em;text-transform:uppercase;padding:6px 8px;border-bottom:1px solid var(--line);white-space:nowrap}
+td{padding:6px 8px;border-bottom:1px solid color-mix(in srgb,var(--line) 60%,transparent);white-space:nowrap}
+td.r,th.r{text-align:right}
+.chip{display:inline-block;padding:1px 7px;border-radius:5px;font-size:11px;font-weight:600;letter-spacing:.03em}
+.chip.long{background:color-mix(in srgb,var(--up) 18%,transparent);color:var(--up)}
+.chip.short{background:color-mix(in srgb,var(--down) 18%,transparent);color:var(--down)}
+.chip.flat{background:var(--panel-2);color:var(--muted)}
+.chip.open{background:color-mix(in srgb,var(--accent) 20%,transparent);color:var(--accent)}
+
+.replay{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.progress{flex:1 1 160px;height:6px;border-radius:4px;background:var(--panel-2);overflow:hidden;min-width:120px}
+.progress b{display:block;height:100%;background:var(--accent);width:100%}
+
+.toast{font-size:12.5px;color:var(--muted)}
+.how{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px}
+.how div{display:flex;gap:10px;align-items:flex-start;font-size:13px;color:var(--muted);min-width:0}
+.how b{flex:none;width:24px;height:24px;border-radius:50%;display:grid;place-items:center;background:var(--panel-2);border:1px solid var(--line);color:var(--accent);font-family:var(--f-display);font-size:13px}
+.how strong{color:var(--fg);font-weight:600}
+.story{margin:0;font-size:16px;line-height:1.5;max-width:75ch;text-wrap:pretty}
+.story b{font-family:var(--f-mono);font-variant-numeric:tabular-nums;font-weight:600}
+.toast.err{color:var(--down)}
+footer{font-size:12px;color:var(--muted);display:flex;flex-wrap:wrap;gap:6px 18px;justify-content:space-between}
+footer a{color:var(--muted)}
+@media (prefers-reduced-motion: reduce){*{transition:none!important}}
+</style>
+
+<div class="wrap">
+  <header>
+    <div class="brand">
+      <div class="mark" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 20 20"><path d="M2 15 L7 9 L11 12 L18 4" fill="none" stroke="var(--accent-ink)" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/><circle cx="18" cy="4" r="1.8" fill="var(--accent-ink)"/></svg></div>
+      <div>
+        <h1>Sentinel Desk</h1>
+        <div class="sub">Your AI trader. Every day it reads the chart, decides to buy, sell or wait, and shows how much money it made.</div>
+      </div>
+    </div>
+    <span class="pill" id="sourcePill"><span class="dot" id="sourceDot"></span><span id="sourceText">Practice money · made-up market</span></span>
+  </header>
+
+  <section class="controls" aria-label="Trading settings">
+    <div class="field">
+      <label for="market">Market</label>
+      <select id="market">
+        <option value="crypto">Bitcoin-like (big price swings)</option>
+        <option value="index">Stock-market-like (medium swings)</option>
+        <option value="fx">Currency-like (small swings)</option>
+      </select>
+    </div>
+    <div class="field">
+      <label for="capital">Starting money (€)</label>
+      <input type="number" id="capital" value="100" min="10" step="10">
+    </div>
+    <div class="field">
+      <label for="risk">Most to lose per trade (%)</label>
+      <input type="number" id="risk" value="1" min="0.1" max="5" step="0.1">
+    </div>
+    <label class="check" for="shorts"><input type="checkbox" id="shorts" checked> Also earn when prices fall</label>
+    <button id="newMarket" type="button" title="Make a different practice market">Try another market</button>
+    <label class="filebtn" for="csv">Load my TradingView chart<input type="file" id="csv" accept=".csv,text/csv"></label>
+    <div class="spacer"></div>
+    <button id="play" class="primary" type="button">▶ Watch it trade day by day</button>
+  </section>
+
+  <section class="how" aria-label="How it works">
+    <div><b>1</b><span><strong>Reads the chart.</strong> It checks which way the price is moving and how strongly.</span></div>
+    <div><b>2</b><span><strong>Decides.</strong> Buy, sell or wait. It only trades when the signs agree.</span></div>
+    <div><b>3</b><span><strong>Protects your money.</strong> Every trade has a safety exit that limits the loss.</span></div>
+  </section>
+
+  <p class="story" id="story">—</p>
+
+  <section class="kpis" aria-label="Performance">
+    <div class="kpi hero"><span class="label">Money made</span><span class="v" id="kNet">€0</span><span class="s" id="kEq">You now have €0</span></div>
+    <div class="kpi"><span class="label">Growth</span><span class="v" id="kRet">0%</span><span class="s" id="kBH">—</span></div>
+    <div class="kpi"><span class="label">Today</span><span class="v" id="kDay">€0</span><span class="s" id="kDayDate">—</span></div>
+    <div class="kpi"><span class="label">Winning trades</span><span class="v" id="kWin">0%</span><span class="s" id="kTrades">0 trades</span></div>
+    <div class="kpi"><span class="label">Won for every €1 lost</span><span class="v" id="kPF">—</span><span class="s" id="kAvgR">—</span></div>
+    <div class="kpi"><span class="label">Worst dip</span><span class="v down" id="kDD">0%</span><span class="s" id="kSharpe">Biggest fall from a high point</span></div>
+  </section>
+
+  <section class="main">
+    <div class="card">
+      <div class="cardhead">
+        <h2 id="chartTitle">Chart</h2>
+        <div class="legend">
+          <span><i style="background:var(--accent)"></i>20-day average</span>
+          <span><i style="background:var(--info)"></i>50-day average</span>
+          <span><i style="background:var(--muted)"></i>200-day average</span>
+          <span>▲ buy · ▼ sell · ● trade closed</span>
+        </div>
+      </div>
+      <div id="priceChart"></div>
+      <div class="replay" style="margin-top:10px">
+        <span class="label" id="replayLabel">Day 0 of 0</span>
+        <div class="progress"><b id="progressBar"></b></div>
+        <span class="toast" id="toast"></span>
+      </div>
+    </div>
+
+    <aside class="card call" aria-label="What the AI says today">
+      <div class="cardhead" style="margin:0"><h2>What the AI says today</h2><span class="sub num" id="callDate">—</span></div>
+      <div class="signal" id="signalBox">
+        <span class="label">Decision</span>
+        <span class="act" id="signalAct">—</span>
+        <span class="sub" id="signalSub">—</span>
+      </div>
+      <div>
+        <div class="meter" aria-hidden="true"><b id="meterPin" style="left:50%"></b></div>
+        <div class="meterlab"><span>◀ Sell</span><span id="scoreTxt" class="num">Wait</span><span>Buy ▶</span></div>
+      </div>
+      <dl class="plan" id="plan"></dl>
+      <div>
+        <div class="label" style="margin-bottom:8px">Why: what the AI sees on the chart</div>
+        <ul class="reasons" id="reasons"></ul>
+      </div>
+    </aside>
+  </section>
+
+  <section class="card">
+    <div class="cardhead">
+      <h2>Your money over time</h2>
+      <div class="legend"><span><i style="background:var(--accent)"></i>With the AI</span><span><i style="background:var(--muted)"></i>If you just bought and held</span></div>
+    </div>
+    <div id="equityChart"></div>
+  </section>
+
+  <section class="grid2">
+    <div class="card">
+      <div class="cardhead"><h2>Day by day</h2><span class="sub">Newest first</span></div>
+      <div class="tablewrap"><table>
+        <thead><tr><th>Date</th><th class="r">Price</th><th>What the AI did</th><th class="r">Made that day</th><th class="r">Your total</th></tr></thead>
+        <tbody id="journal"></tbody>
+      </table></div>
+    </div>
+    <div class="card">
+      <div class="cardhead"><h2>Every trade</h2><span class="sub" id="tradeCount">—</span></div>
+      <div class="tablewrap"><table>
+        <thead><tr><th>Type</th><th>Opened</th><th>Closed</th><th class="r">Price in</th><th class="r">Price out</th><th class="r">Result</th><th>Why it closed</th></tr></thead>
+        <tbody id="trades"></tbody>
+      </table></div>
+    </div>
+  </section>
+
+  <footer>
+    <span>Practice money only, on a made-up market or a chart you load. Trading costs (0.10% per trade) are included. Good results here do not promise future profit.</span>
+    <span>Charts: <a href="https://www.tradingview.com/lightweight-charts/" target="_blank" rel="noopener">TradingView Lightweight Charts</a></span>
+  </footer>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/lightweight-charts@4.1.3/dist/lightweight-charts.standalone.production.js"></script>
+<script>
+(() => {
+const $ = id => document.getElementById(id);
+
+/* ---------- Strategy rules ---------- */
+const RULES = { entry: 40, exitFlip: 10, atrStop: 2.5, costPct: 0.10, maxLeverage: 1 };
+
+/* ---------- Simulated market ---------- */
+const PRESETS = {
+  crypto: { name: "Bitcoin-like market", start: 62000, vol: 0.031, drift: 0.0028, dec: 0, weekends: true, annual: 365 },
+  index:  { name: "Stock-market-like market", start: 5200,  vol: 0.010, drift: 0.0009, dec: 2, weekends: false, annual: 252 },
+  fx:     { name: "Currency-like market", start: 1.085, vol: 0.0055, drift: 0.0004, dec: 5, weekends: false, annual: 252 },
+};
+function mulberry32(a){return function(){a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+function gauss(r){let u=0,v=0;while(!u)u=r();while(!v)v=r();return Math.sqrt(-2*Math.log(u))*Math.cos(2*Math.PI*v)}
+
+function simulate(key, seed, n = 540){
+  const p = PRESETS[key], r = mulberry32(seed);
+  // trading dates ending 2026-11-27
+  const dates = []; let d = Date.UTC(2026, 10, 27);
+  while (dates.length < n){ const wd = new Date(d).getUTCDay(); if (p.weekends || (wd !== 0 && wd !== 6)) dates.push(d / 1000); d -= 86400000; }
+  dates.reverse();
+  const bars = []; let prev = p.start, s2 = p.vol * p.vol, regime = [1, -1, 0][Math.floor(r() * 3)], lastRet = 0;
+  for (let i = 0; i < n; i++){
+    if (r() < 1 / 55) regime = [1, -1, 0][Math.floor(r() * 3)];
+    s2 = 0.05 * p.vol * p.vol + 0.10 * lastRet * lastRet + 0.85 * s2;
+    const sig = Math.sqrt(s2) * (regime === -1 ? 1.25 : 1);
+    const o = prev * Math.exp(gauss(r) * sig * 0.15);
+    const ret = regime * p.drift + sig * gauss(r);
+    const c = prev * Math.exp(ret);
+    const h = Math.max(o, c) * Math.exp(Math.abs(gauss(r)) * sig * 0.55);
+    const l = Math.min(o, c) * Math.exp(-Math.abs(gauss(r)) * sig * 0.55);
+    bars.push({ t: dates[i], o, h, l, c, v: Math.round(1e6 * (0.6 + r()) * (1 + Math.abs(ret) / sig)) });
+    prev = c; lastRet = ret;
+  }
+  return bars;
+}
+
+/* ---------- TradingView CSV import ---------- */
+function parseCSV(text){
+  const lines = text.trim().split(/\r?\n/);
+  if (lines.length < 3) throw new Error("The file has fewer than 3 rows.");
+  const head = lines[0].split(",").map(s => s.trim().replace(/^"|"$/g, "").toLowerCase());
+  const find = (...names) => head.findIndex(h => names.includes(h));
+  const iT = find("time", "date", "datetime", "timestamp"), iO = find("open"), iH = find("high"), iL = find("low"), iC = find("close"), iV = find("volume", "vol");
+  if ([iT, iO, iH, iL, iC].some(i => i < 0)) throw new Error("Couldn't find time, open, high, low and close columns. In TradingView use Export chart data.");
+  const seen = new Set(), out = [];
+  for (const line of lines.slice(1)){
+    const c = line.split(",").map(s => s.trim().replace(/^"|"$/g, ""));
+    let t = c[iT]; let ts;
+    if (/^\d+(\.\d+)?$/.test(t)){ ts = Number(t); if (ts > 1e12) ts /= 1000; } else ts = Date.parse(t) / 1000;
+    const bar = { t: Math.floor(ts), o: +c[iO], h: +c[iH], l: +c[iL], c: +c[iC], v: iV >= 0 ? +c[iV] || 0 : 0 };
+    if (!isFinite(bar.t) || ![bar.o, bar.h, bar.l, bar.c].every(isFinite) || seen.has(bar.t)) continue;
+    seen.add(bar.t); out.push(bar);
+  }
+  out.sort((a, b) => a.t - b.t);
+  if (out.length < 80) throw new Error(`Only ${out.length} usable bars. The AI needs at least 80; export a longer range.`);
+  return out;
+}
+
+/* ---------- Indicators (causal: each value uses only bars up to that point) ---------- */
+function ema(src, n){ const out = new Array(src.length).fill(NaN), k = 2 / (n + 1); let prev = NaN, sum = 0, cnt = 0;
+  for (let i = 0; i < src.length; i++){ const v = src[i]; if (isNaN(v)) continue;
+    if (isNaN(prev)){ sum += v; if (++cnt === n){ prev = sum / n; out[i] = prev; } } else { prev = v * k + prev * (1 - k); out[i] = prev; } }
+  return out; }
+function wilder(src, n, startIdx){ const out = new Array(src.length).fill(NaN); let prev = NaN, sum = 0, cnt = 0;
+  for (let i = startIdx; i < src.length; i++){ const v = src[i];
+    if (isNaN(prev)){ sum += v; if (++cnt === n){ prev = sum / n; out[i] = prev; } } else { prev = (prev * (n - 1) + v) / n; out[i] = prev; } }
+  return out; }
+function indicators(b){
+  const n = b.length, c = b.map(x => x.c);
+  const tr = new Array(n).fill(NaN), up = new Array(n).fill(0), dn = new Array(n).fill(0), g = new Array(n).fill(0), ls = new Array(n).fill(0);
+  for (let i = 1; i < n; i++){
+    tr[i] = Math.max(b[i].h - b[i].l, Math.abs(b[i].h - b[i-1].c), Math.abs(b[i].l - b[i-1].c));
+    const um = b[i].h - b[i-1].h, dm = b[i-1].l - b[i].l;
+    up[i] = um > dm && um > 0 ? um : 0; dn[i] = dm > um && dm > 0 ? dm : 0;
+    const d = c[i] - c[i-1]; g[i] = Math.max(d, 0); ls[i] = Math.max(-d, 0);
+  }
+  const atr = wilder(tr, 14, 1), sUp = wilder(up, 14, 1), sDn = wilder(dn, 14, 1), ag = wilder(g, 14, 1), al = wilder(ls, 14, 1);
+  const rsi = ag.map((v, i) => isNaN(v) ? NaN : 100 - 100 / (1 + v / (al[i] || 1e-12)));
+  const dx = sUp.map((v, i) => { if (isNaN(v)) return NaN; const pdi = v / atr[i], mdi = sDn[i] / atr[i]; return 100 * Math.abs(pdi - mdi) / ((pdi + mdi) || 1e-12); });
+  const firstDx = dx.findIndex(v => !isNaN(v));
+  const adx = wilder(dx, 14, firstDx < 0 ? n : firstDx);
+  const e12 = ema(c, 12), e26 = ema(c, 26), macd = e12.map((v, i) => v - e26[i]), sig = ema(macd, 9), hist = macd.map((v, i) => v - sig[i]);
+  const dHi = new Array(n).fill(NaN), dLo = new Array(n).fill(NaN);
+  for (let i = 20; i < n; i++){ let hi = -Infinity, lo = Infinity; for (let j = i - 20; j < i; j++){ hi = Math.max(hi, b[j].h); lo = Math.min(lo, b[j].l); } dHi[i] = hi; dLo[i] = lo; }
+  return { e20: ema(c, 20), e50: ema(c, 50), e200: ema(c, 200), atr, rsi, adx, hist, dHi, dLo };
+}
+
+/* ---------- The AI read of one bar, in plain words ---------- */
+function analyze(b, ind, i, fmt){
+  const c = b[i].c, why = [], u = unitWord();
+  if ([ind.e50[i], ind.adx[i], ind.hist[i - 1], ind.rsi[i], ind.dHi[i]].some(v => v === undefined || isNaN(v))) return { score: 0, why: [["·", `Still learning this chart. It needs about 60 ${u} of history first.`]], ready: false };
+  let trend = 0;
+  if (c > ind.e50[i]){ trend += 12; why.push(["+", `The price (${fmt(c)}) is above its 50-${u.slice(0, -1)} average (${fmt(ind.e50[i])}), so it has been going up.`]); }
+  else { trend -= 12; why.push(["−", `The price (${fmt(c)}) is below its 50-${u.slice(0, -1)} average (${fmt(ind.e50[i])}), so it has been going down.`]); }
+  if (ind.e20[i] > ind.e50[i]){ trend += 12; why.push(["+", "The last few weeks point up as well."]); }
+  else { trend -= 12; why.push(["−", "The last few weeks point down as well."]); }
+  if (!isNaN(ind.e200[i])){
+    if (ind.e50[i] > ind.e200[i]){ trend += 10; why.push(["+", "The long-term direction (several months) is up."]); }
+    else { trend -= 10; why.push(["−", "The long-term direction (several months) is down."]); }
+  }
+  const adx = ind.adx[i], strong = adx >= 22;
+  trend *= strong ? 1.3 : 0.6;
+  why.push([strong ? "!" : "·", strong ? "The move is strong and steady, so the AI trusts the direction more." : "Prices are drifting sideways, so the AI is extra careful."]);
+  let s = trend;
+  const h = ind.hist[i], hp = ind.hist[i - 1];
+  if (h > 0 && h > hp){ s += 12; why.push(["+", "Buyers are getting stronger."]); }
+  else if (h > 0){ s += 5; why.push(["+", "Buyers are still in control, but getting weaker."]); }
+  else if (h < hp){ s -= 12; why.push(["−", "Sellers are getting stronger."]); }
+  else { s -= 5; why.push(["−", "Sellers are still in control, but getting weaker."]); }
+  const r = ind.rsi[i];
+  if (r >= 72){ s -= 6; why.push(["−", `The price rose very fast (${r.toFixed(0)} out of 100). Buying now could mean buying at the top.`]); }
+  else if (r >= 55){ s += 10; why.push(["+", `Healthy upward strength (${r.toFixed(0)} out of 100), with room to keep rising.`]); }
+  else if (r <= 28){ s += 6; why.push(["+", `The price fell very fast (${r.toFixed(0)} out of 100). Selling now could mean selling at the bottom.`]); }
+  else if (r <= 45){ s -= 10; why.push(["−", `Weak strength (${r.toFixed(0)} out of 100).`]); }
+  else why.push(["·", `Strength is middle of the road (${r.toFixed(0)} out of 100).`]);
+  if (c > ind.dHi[i]){ s += 16; why.push(["+", `The price just broke above its highest point of the last 20 ${u} (${fmt(ind.dHi[i])}).`]); }
+  else if (c < ind.dLo[i]){ s -= 16; why.push(["−", `The price just fell below its lowest point of the last 20 ${u} (${fmt(ind.dLo[i])}).`]); }
+  const atrPct = ind.atr[i] / c * 100;
+  why.push(["·", `The price usually moves about ${atrPct.toFixed(1)}% per ${u.slice(0, -1)}, so the safety exit is set ${(atrPct * RULES.atrStop).toFixed(1)}% away.`]);
+  return { score: Math.max(-100, Math.min(100, Math.round(s))), why, ready: true };
+}
+
+/* ---------- Paper-trading engine ---------- */
+function backtest(b, ind, scores, opt){
+  const cost = RULES.costPct / 100, n = b.length;
+  let cash = opt.capital, pos = null, pending = null;
+  const equity = [], trades = [], actions = [];
+  const close = (i, px, reason) => {
+    const pnl = pos.side * pos.qty * (px - pos.entry) - pos.qty * px * cost;
+    cash += pnl;
+    trades.push({ side: pos.side, entryT: pos.t, exitT: b[i].t, entry: pos.entry, exit: px, pnl: pnl - pos.entryCost, r: (pnl - pos.entryCost) / pos.risk, reason, open: false });
+    pos = null; return reason;
+  };
+  for (let i = 0; i < n; i++){
+    const bar = b[i]; let act = null;
+    if (pending && i > 0){
+      if (pending.type === "exit" && pos) act = close(i, bar.o, pending.reason);
+      else if (pending.type === "enter" && !pos){
+        const stopDist = RULES.atrStop * ind.atr[i - 1];
+        const qty = Math.min(cash * opt.risk / 100 / stopDist, cash * RULES.maxLeverage / bar.o);
+        const entryCost = qty * bar.o * cost; cash -= entryCost;
+        pos = { side: pending.side, qty, entry: bar.o, stop: bar.o - pending.side * stopDist, t: bar.t, entryCost, risk: qty * stopDist, ext: bar.o };
+        act = pending.side > 0 ? "Bought" : "Sold short";
+      }
+      pending = null;
+    }
+    if (pos){
+      if (pos.side > 0 && bar.l <= pos.stop) act = close(i, Math.min(bar.o, pos.stop), "Safety exit hit");
+      else if (pos.side < 0 && bar.h >= pos.stop) act = close(i, Math.max(bar.o, pos.stop), "Safety exit hit");
+    }
+    if (pos){
+      // chandelier trailing stop
+      if (pos.side > 0){ pos.ext = Math.max(pos.ext, bar.h); pos.stop = Math.max(pos.stop, pos.ext - RULES.atrStop * ind.atr[i]); }
+      else { pos.ext = Math.min(pos.ext, bar.l); pos.stop = Math.min(pos.stop, pos.ext + RULES.atrStop * ind.atr[i]); }
+    }
+    const sc = scores[i];
+    if (sc.ready){
+      if (!pos){
+        if (sc.score >= RULES.entry) pending = { type: "enter", side: 1 };
+        else if (opt.shorts && sc.score <= -RULES.entry) pending = { type: "enter", side: -1 };
+      } else if ((pos.side > 0 && sc.score <= -RULES.exitFlip) || (pos.side < 0 && sc.score >= RULES.exitFlip)){
+        pending = { type: "exit", reason: "Chart turned against it" };
+      }
+    }
+    const eq = cash + (pos ? pos.side * pos.qty * (bar.c - pos.entry) : 0);
+    equity.push(eq);
+    actions.push(act || (pos ? (pos.side > 0 ? "Holding (bought)" : "Holding (sold short)") : "Waiting"));
+  }
+  if (pos){
+    const last = b[n - 1];
+    trades.push({ side: pos.side, entryT: pos.t, exitT: null, entry: pos.entry, exit: last.c, pnl: pos.side * pos.qty * (last.c - pos.entry) - pos.entryCost, r: (pos.side * pos.qty * (last.c - pos.entry) - pos.entryCost) / pos.risk, reason: "Still open", open: true });
+  }
+  return { equity, trades, actions, pos, pending };
+}
+
+function stats(res, b, opt, annual){
+  const eq = res.equity, last = eq[eq.length - 1];
+  const closed = res.trades.filter(t => !t.open), wins = closed.filter(t => t.pnl > 0);
+  const gw = wins.reduce((a, t) => a + t.pnl, 0), gl = -closed.filter(t => t.pnl <= 0).reduce((a, t) => a + t.pnl, 0);
+  let peak = -Infinity, dd = 0; for (const v of eq){ peak = Math.max(peak, v); dd = Math.max(dd, (peak - v) / peak); }
+  const rets = []; for (let i = 1; i < eq.length; i++) rets.push(eq[i] / eq[i - 1] - 1);
+  const mean = rets.reduce((a, x) => a + x, 0) / (rets.length || 1);
+  const sd = Math.sqrt(rets.reduce((a, x) => a + (x - mean) ** 2, 0) / (rets.length || 1));
+  return {
+    net: last - opt.capital, ret: (last / opt.capital - 1) * 100, bh: (b[b.length - 1].c / b[0].c - 1) * 100, equity: last,
+    day: eq.length > 1 ? last - eq[eq.length - 2] : 0, win: closed.length ? wins.length / closed.length * 100 : 0, n: closed.length,
+    pf: gl > 0 ? gw / gl : (gw > 0 ? Infinity : NaN), avgR: closed.length ? closed.reduce((a, t) => a + t.r, 0) / closed.length : 0,
+    dd: dd * 100, sharpe: sd > 0 ? mean / sd * Math.sqrt(annual) : NaN,
+  };
+}
+
+/* ---------- Formatting (euros) ---------- */
+const money = (v, sign = false) => {
+  const d = Math.abs(v) < 100 ? 2 : 0;
+  const t = "€" + Math.abs(v).toLocaleString("en-IE", { minimumFractionDigits: d, maximumFractionDigits: d });
+  return (sign && v > 0 ? "+" : v < 0 ? "−" : "") + t;
+};
+const pct = (v, sign = true) => (sign && v > 0 ? "+" : v < 0 ? "−" : "") + Math.abs(v).toFixed(1) + "%";
+const dateStr = t => { const d = new Date(t * 1000); return intraday ? d.toLocaleString("en-IE", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "UTC" }) : d.toLocaleDateString("en-IE", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }); };
+const cls = v => v > 0 ? "up" : v < 0 ? "down" : "";
+const unitWord = () => intraday ? "bars" : "days";
+const qtyStr = q => q.toLocaleString("en-IE", { maximumFractionDigits: q < 10 ? 4 : 0 });
+
+/* ---------- State ---------- */
+let bars = [], ind = null, scores = [], dec = 2, symbol = "", annual = 252, intraday = false, isImported = false, seed = 20261127;
+let cut = 0, timer = null;
+
+/* ---------- Charts ---------- */
+const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const LC = window.LightweightCharts;
+let priceChart, equityChart, candle, l20, l50, l200, eqSeries, bhSeries, stopLine = null;
+function themeOpts(){ return {
+  layout: { background: { type: "solid", color: css("--panel") }, textColor: css("--muted"), fontFamily: "JetBrains Mono, ui-monospace, monospace", fontSize: 11 },
+  grid: { vertLines: { color: css("--line") + "66" }, horzLines: { color: css("--line") + "66" } },
+  rightPriceScale: { borderColor: css("--line") }, timeScale: { borderColor: css("--line"), timeVisible: intraday },
+  crosshair: { mode: 0 } }; }
+function buildCharts(){
+  if (!LC){ $("priceChart").textContent = "Chart library failed to load. Reload the page."; return; }
+  priceChart = LC.createChart($("priceChart"), { autoSize: true, ...themeOpts() });
+  candle = priceChart.addCandlestickSeries({ borderVisible: false });
+  const lo = { lineWidth: 1, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false };
+  l20 = priceChart.addLineSeries(lo); l50 = priceChart.addLineSeries(lo); l200 = priceChart.addLineSeries({ ...lo, lineStyle: 2 });
+  equityChart = LC.createChart($("equityChart"), { autoSize: true, ...themeOpts() });
+  eqSeries = equityChart.addAreaSeries({ lineWidth: 2, priceLineVisible: false });
+  bhSeries = equityChart.addLineSeries({ lineWidth: 1, lineStyle: 2, priceLineVisible: false, lastValueVisible: false });
+  applyTheme();
+}
+function applyTheme(){
+  if (!priceChart) return;
+  priceChart.applyOptions(themeOpts()); equityChart.applyOptions(themeOpts());
+  candle.applyOptions({ upColor: css("--up"), downColor: css("--down"), wickUpColor: css("--up"), wickDownColor: css("--down") });
+  l20.applyOptions({ color: css("--accent") }); l50.applyOptions({ color: css("--info") }); l200.applyOptions({ color: css("--muted") });
+  eqSeries.applyOptions({ lineColor: css("--accent"), topColor: css("--accent") + "55", bottomColor: css("--accent") + "05" });
+  bhSeries.applyOptions({ color: css("--muted") });
+  if (bars.length) render(cut, true);
+}
+matchMedia("(prefers-color-scheme: dark)").addEventListener("change", applyTheme);
+new MutationObserver(applyTheme).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+
+/* ---------- Load data ---------- */
+function opts(){ return { capital: Math.max(10, +$("capital").value || 100), risk: Math.min(5, Math.max(0.1, +$("risk").value || 1)), shorts: $("shorts").checked }; }
+function loadBars(b, meta){
+  bars = b; ind = indicators(bars);
+  const step = bars.length > 1 ? bars[1].t - bars[0].t : 86400; intraday = step < 86400 * 0.9 && meta.imported;
+  dec = meta.dec ?? (bars[bars.length - 1].c < 10 ? 5 : bars[bars.length - 1].c < 1000 ? 2 : 0);
+  symbol = meta.name; annual = meta.annual || 252; isImported = !!meta.imported;
+  const fmt = priceFmt();
+  scores = bars.map((_, i) => analyze(bars, ind, i, fmt));
+  if (candle){
+    const pf = { type: "price", precision: dec, minMove: Math.pow(10, -dec) };
+    candle.applyOptions({ priceFormat: pf }); [l20, l50, l200].forEach(s => s.applyOptions({ priceFormat: pf }));
+    priceChart.applyOptions({ timeScale: { timeVisible: intraday } });
+  }
+  $("chartTitle").textContent = `${symbol} · ${bars.length} ${unitWord()}`;
+  $("sourceText").textContent = isImported ? `Practice money · your TradingView chart (${symbol})` : `Practice money · made-up market no. ${seed}`;
+  if (priceChart){ priceChart.applyOptions({ localization: { priceFormatter: priceFmt() } }); equityChart.applyOptions({ localization: { priceFormatter: p => "€" + Math.round(p).toLocaleString("en-IE") } }); }
+  $("sourceDot").classList.toggle("live", isImported);
+  stop(); render(bars.length - 1, true);
+}
+function priceFmt(){ return v => (isImported ? "" : "€") + v.toLocaleString("en-IE", { minimumFractionDigits: dec, maximumFractionDigits: dec }); }
+function loadSim(){ const k = $("market").value; loadBars(simulate(k, seed), { ...PRESETS[k] }); }
+
+/* ---------- Render at session index k ---------- */
+function render(k, fit){
+  cut = k;
+  const b = bars.slice(0, k + 1), o = opts();
+  const sl = {}; for (const key in ind) sl[key] = ind[key].slice(0, k + 1);
+  const res = backtest(b, sl, scores.slice(0, k + 1), o), st = stats(res, b, o, annual);
+  const fmt = priceFmt();
+  const wins = res.trades.filter(t => !t.open && t.pnl > 0).length;
+
+  // the story in one paragraph
+  const u = unitWord();
+  $("story").innerHTML = st.n || st.net
+    ? `You started with <b>${money(o.capital)}</b>. Over ${b.length} ${u} the AI ${st.net >= 0 ? "made" : "lost"} <b class="${cls(st.net)}">${money(Math.abs(st.net))}</b> (${pct(st.ret)}), so you now have <b>${money(st.equity)}</b>. It won ${wins} of its ${st.n} finished trades, and its worst dip was ${st.dd.toFixed(1)}%.`
+    : `You start with <b>${money(o.capital)}</b>. The AI hasn't traded yet: it is waiting for a clear signal.`;
+
+  // KPIs
+  $("kNet").textContent = money(st.net, true); $("kNet").className = "v " + cls(st.net);
+  $("kEq").textContent = "You now have " + money(st.equity);
+  $("kRet").textContent = pct(st.ret); $("kRet").className = "v " + cls(st.ret);
+  $("kBH").textContent = `Just buying and holding: ${pct(st.bh)}`;
+  $("kDay").textContent = money(st.day, true); $("kDay").className = "v " + cls(st.day);
+  $("kDayDate").textContent = dateStr(b[b.length - 1].t) + " · " + res.actions[res.actions.length - 1];
+  $("kWin").textContent = st.n ? st.win.toFixed(0) + "%" : "—";
+  $("kTrades").textContent = `${wins} of ${st.n} trade${st.n === 1 ? "" : "s"} made money`;
+  $("kPF").textContent = isNaN(st.pf) ? "—" : st.pf === Infinity ? "No losses yet" : "€" + st.pf.toFixed(2);
+  $("kAvgR").textContent = isNaN(st.pf) ? "No finished trades yet" : st.pf >= 1 ? "Above €1 means it wins more than it loses" : "Below €1 means it loses more than it wins";
+  $("kDD").textContent = "−" + st.dd.toFixed(1) + "%";
+  $("kSharpe").textContent = "Biggest fall from a high point";
+
+  // charts
+  if (candle){
+    candle.setData(b.map(x => ({ time: x.t, open: x.o, high: x.h, low: x.l, close: x.c })));
+    const line = arr => b.map((x, i) => isNaN(arr[i]) ? { time: x.t } : { time: x.t, value: arr[i] });
+    l20.setData(line(sl.e20)); l50.setData(line(sl.e50)); l200.setData(line(sl.e200));
+    const mk = [];
+    for (const t of res.trades){
+      mk.push({ time: t.entryT, position: t.side > 0 ? "belowBar" : "aboveBar", color: t.side > 0 ? css("--up") : css("--down"), shape: t.side > 0 ? "arrowUp" : "arrowDown", text: t.side > 0 ? "BUY" : "SELL" });
+      if (!t.open) mk.push({ time: t.exitT, position: t.side > 0 ? "aboveBar" : "belowBar", color: t.pnl >= 0 ? css("--accent") : css("--muted"), shape: "circle", text: money(t.pnl, true) });
+    }
+    mk.sort((a, c) => a.time - c.time); candle.setMarkers(mk);
+    if (stopLine){ candle.removePriceLine(stopLine); stopLine = null; }
+    if (res.pos) stopLine = candle.createPriceLine({ price: res.pos.stop, color: css("--down"), lineWidth: 1, lineStyle: 2, axisLabelVisible: true, title: "Safety exit" });
+    eqSeries.setData(b.map((x, i) => ({ time: x.t, value: res.equity[i] })));
+    bhSeries.setData(b.map(x => ({ time: x.t, value: o.capital * x.c / b[0].c })));
+    if (fit){ priceChart.timeScale().fitContent(); equityChart.timeScale().fitContent(); }
+    else { priceChart.timeScale().scrollToRealTime(); }
+  }
+
+  // today's call
+  const sc = scores[k], last = b[b.length - 1];
+  $("callDate").textContent = dateStr(last.t);
+  const box = $("signalBox"); box.className = "signal";
+  const plan = [];
+  const atr = sl.atr[k];
+  if (res.pos){
+    const p = res.pos, unreal = p.side * p.qty * (last.c - p.entry);
+    const exiting = res.pending && res.pending.type === "exit";
+    box.classList.add(p.side > 0 ? "long" : "short");
+    $("signalAct").textContent = exiting ? "CLOSE THE TRADE" : "HOLD";
+    $("signalSub").textContent = exiting ? "The chart turned against this trade, so the AI gets out tomorrow morning."
+      : p.side > 0 ? `It bought on ${dateStr(p.t)} and is keeping the trade while the price rises.`
+      : `It sold short on ${dateStr(p.t)}, so it earns while the price falls.`;
+    plan.push([p.side > 0 ? "Bought at" : "Sold short at", fmt(p.entry)], ["Price now", fmt(last.c)], ["Safety exit at", fmt(p.stop)], ["Amount", qtyStr(p.qty) + " units"], ["Profit so far", `<span class="${cls(unreal)}">${money(unreal, true)}</span>`]);
+  } else if (res.pending && res.pending.type === "enter"){
+    const side = res.pending.side, stopDist = RULES.atrStop * atr, eq = res.equity[res.equity.length - 1];
+    const qty = Math.min(eq * o.risk / 100 / stopDist, eq * RULES.maxLeverage / last.c);
+    box.classList.add(side > 0 ? "long" : "short");
+    $("signalAct").textContent = side > 0 ? "BUY" : "SELL";
+    $("signalSub").textContent = side > 0 ? "The signs agree the price should rise. It buys when the market opens tomorrow."
+      : "The signs agree the price should fall. It sells short (earns if the price drops) when the market opens tomorrow.";
+    plan.push([side > 0 ? "Buy at about" : "Sell at about", fmt(last.c)], ["Amount", qtyStr(qty) + " units"], ["Money used", money(qty * last.c)], ["Safety exit at", fmt(last.c - side * stopDist)], ["Most it can lose", money(qty * stopDist)]);
+  } else {
+    $("signalAct").textContent = "WAIT";
+    $("signalSub").textContent = sc.ready ? "The signs don't agree yet, so the AI keeps your money safe and does nothing today." : "Still learning this chart.";
+    plan.push(["Price now", fmt(last.c)], ["Cash ready", money(res.equity[res.equity.length - 1])]);
+  }
+  $("plan").innerHTML = plan.map(([a, v]) => `<dt>${a}</dt><dd>${v}</dd>`).join("");
+  $("meterPin").style.left = (50 + sc.score / 2) + "%";
+  $("scoreTxt").textContent = sc.score >= RULES.entry ? "Buy signal" : sc.score <= -RULES.entry ? "Sell signal" : sc.score > 10 ? "Leaning buy" : sc.score < -10 ? "Leaning sell" : "No clear signal";
+  $("reasons").innerHTML = sc.why.map(([t, s]) => `<li><span class="tag ${t === "+" ? "up" : t === "−" ? "down" : "muted"}">${t}</span><span>${s}</span></li>`).join("");
+
+  // journal
+  const rows = [];
+  for (let i = b.length - 1; i >= Math.max(0, b.length - 60); i--){
+    const dp = i > 0 ? res.equity[i] - res.equity[i - 1] : 0;
+    const a = res.actions[i];
+    const chip = /^Bought|bought\)/.test(a) ? "long" : /short/i.test(a) ? "short" : /exit|turned/.test(a) ? "open" : "flat";
+    rows.push(`<tr><td class="num">${dateStr(b[i].t)}</td><td class="r num">${fmt(b[i].c)}</td><td><span class="chip ${chip}">${a}</span></td><td class="r num ${cls(dp)}">${Math.abs(dp) < 0.005 ? "—" : money(dp, true)}</td><td class="r num">${money(res.equity[i])}</td></tr>`);
+  }
+  $("journal").innerHTML = rows.join("");
+
+  // trades
+  const tr = res.trades.slice().reverse().map(t => `<tr>
+    <td><span class="chip ${t.side > 0 ? "long" : "short"}">${t.side > 0 ? "Buy" : "Sell short"}</span></td>
+    <td class="num">${dateStr(t.entryT)}</td><td class="num">${t.open ? '<span class="chip open">Still open</span>' : dateStr(t.exitT)}</td>
+    <td class="r num">${fmt(t.entry)}</td><td class="r num">${fmt(t.exit)}</td>
+    <td class="r num ${cls(t.pnl)}">${money(t.pnl, true)}</td><td class="muted">${t.reason}</td></tr>`);
+  $("trades").innerHTML = tr.join("") || `<tr><td colspan="7" class="muted">No trades yet. The AI is waiting for a clear signal.</td></tr>`;
+  $("tradeCount").textContent = `${res.trades.length} trade${res.trades.length === 1 ? "" : "s"}`;
+
+  $("replayLabel").textContent = `Day ${k + 1} of ${bars.length}`;
+  $("progressBar").style.width = ((k + 1) / bars.length * 100) + "%";
+}
+
+/* ---------- Replay ---------- */
+function stop(){ if (timer){ clearInterval(timer); timer = null; } $("play").textContent = "▶ Watch it trade day by day"; }
+$("play").addEventListener("click", () => {
+  if (timer){ stop(); return; }
+  let k = cut >= bars.length - 1 ? 60 : cut;
+  $("play").textContent = "❚❚ Pause";
+  render(k, true);
+  timer = setInterval(() => { k = Math.min(bars.length - 1, k + 2); render(k, false); if (k >= bars.length - 1){ stop(); priceChart && priceChart.timeScale().fitContent(); } }, 45);
+});
+
+/* ---------- Controls ---------- */
+$("market").addEventListener("change", () => { isImported = false; loadSim(); });
+$("newMarket").addEventListener("click", () => { seed = Math.floor(Math.random() * 1e6); $("market").disabled = false; loadSim(); $("toast").textContent = ""; });
+["capital", "risk", "shorts"].forEach(id => $(id).addEventListener("change", () => render(cut, false)));
+$("csv").addEventListener("change", e => {
+  const f = e.target.files[0]; if (!f) return;
+  const rd = new FileReader();
+  rd.onload = () => {
+    try {
+      const b = parseCSV(String(rd.result));
+      const name = f.name.replace(/\.csv$/i, "").replace(/[_,]+/g, " ").slice(0, 40);
+      const step = b[1].t - b[0].t;
+      loadBars(b, { name, imported: true, annual: step < 86400 * 0.9 ? 252 * Math.max(1, Math.round(23400 / step)) : 252 });
+      $("toast").className = "toast"; $("toast").textContent = `Loaded ${b.length} ${unitWord()} of prices from ${f.name}.`;
+    } catch (err){ $("toast").className = "toast err"; $("toast").textContent = err.message; }
+    e.target.value = "";
+  };
+  rd.readAsText(f);
+});
+
+buildCharts();
+loadSim();
+})();
+</script>
+
+</body>
+</html>
