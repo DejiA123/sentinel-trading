@@ -2,15 +2,15 @@
 
 Where the project stands, for picking it up in a new chat.
 
-## What's in this branch (`sentinel-trading`)
+## What's in this repository
 
 | Path | What it is |
 |---|---|
-| `sentinel-bot/dashboard/index.html` | **Sentinel Desk** dashboard. Open it in a browser (it needs internet for the chart library). It reads the chart, makes the daily buy, sell or wait call, and shows profit and loss in euros. It uses practice money on a made-up market, or on a TradingView CSV you load. |
-| `sentinel-bot/sentinel/` | The trading bot (Python). It places real orders through **Alpaca** (US stocks and crypto, in USD) or **Binance** (crypto, including euro pairs like `BTCEUR`). |
-| `sentinel-bot/config.100eur.toml` | Ready-made setup for a €100 account: Binance `BTCEUR`, practice mode, about €1 risk per trade, no daily stop, pause at €5 below the peak. |
-| `sentinel-bot/README.md` | Full setup and usage instructions. |
-| `sentinel-bot/tests/` | 15 tests. Run them with `python -m pytest -q` (all pass). |
+| `dashboard/index.html` | **Sentinel Desk** dashboard. Open it in a browser (it needs internet for the chart library). It reads the chart, makes the daily buy, sell or wait call, and shows profit and loss in euros. It uses practice money on a made-up market, or on a TradingView CSV you load. |
+| `sentinel/` | The trading bot (Python). It places real orders through **Alpaca** (US stocks and crypto, in USD) or **Binance** (crypto, including euro pairs like `BTCEUR`). |
+| `config.100eur.toml` | Ready-made setup for a €100 account: Binance `BTCEUR`, practice mode, about €1 risk per trade, no daily stop, pause at €5 below the peak. |
+| `README.md` | Full setup and usage instructions. |
+| `tests/` | 15 tests. Run them with `python -m pytest -q` (all pass). |
 
 The published dashboard (private to the owner) is at https://claude.ai/artifact/Jg9zMWWSUVDtc6duC8Je9v. `dashboard/index.html` is the same page.
 
@@ -49,7 +49,8 @@ The offline bot demo went from €10,000 to €10,547 over 250 days. These are p
 2. Set up the bot:
 
 ```bash
-cd sentinel-bot
+git clone https://github.com/DejiA123/sentinel-trading
+cd sentinel-trading
 pip install -r requirements.txt
 cp config.100eur.toml config.toml
 cp .env.example .env

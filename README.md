@@ -22,7 +22,8 @@ Each run, for every symbol in your config:
 You need Python 3.11 or newer.
 
 ```bash
-cd sentinel-bot
+git clone https://github.com/DejiA123/sentinel-trading
+cd sentinel-trading
 pip install -r requirements.txt
 cp config.example.toml config.toml
 cp .env.example .env

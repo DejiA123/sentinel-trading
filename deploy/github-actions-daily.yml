@@ -1,9 +1,9 @@
 # Optional: run Sentinel daily on GitHub Actions instead of your own computer.
-# 1. Copy this file to .github/workflows/sentinel-daily.yml at the repository root.
+# 1. Copy this file to .github/workflows/sentinel-daily.yml in this repository.
 # 2. Add your keys under Settings > Secrets and variables > Actions
 #    (ALPACA_API_KEY_ID, ALPACA_API_SECRET_KEY, or the BINANCE_ ones).
-# 3. Commit a config.toml in sentinel-bot/ (it holds no secrets).
-# The bot's memory (sentinel-bot/data) is committed back after each run so the next run remembers positions.
+# 3. Commit your config.toml (it holds no secrets; it is git-ignored, so use: git add -f config.toml).
+# The bot's memory (data/) is committed back after each run so the next run remembers positions.
 name: Sentinel daily run
 on:
   schedule:
@@ -15,9 +15,6 @@ concurrency: sentinel
 jobs:
   run:
     runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: sentinel-bot
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
