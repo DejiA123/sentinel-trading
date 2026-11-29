@@ -4,7 +4,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import datetime, timezone
 
-from .brokers.base import Broker, BrokerError
+from .brokers.base import Broker, BrokerError, Position
 from .indicators import compute
 from .risk import RiskLimits, entry_block_reason, position_size
 from .state import Store
@@ -27,27 +27,54 @@ def _money(v: float, sign: bool = False) -> str:
 
 class Bot:
     def __init__(self, broker: Broker, store: Store, symbols: list[str], limits: RiskLimits = RiskLimits(),
-                 rules: Rules = Rules(), allow_shorts: bool = False, dry_run: bool = False, log=print):
+                 rules: Rules = Rules(), allow_shorts: bool = False, dry_run: bool = False, log=print,
+                 budget: float | None = None):
         self.b, self.st, self.symbols = broker, store, symbols
         self.limits, self.rules = limits, rules
         self.allow_shorts = allow_shorts and broker.supports_short
         self.dry = dry_run
         self.log = log
+        # Budget mode: the bot trades only this amount and only manages coins it bought itself.
+        # Use it on practice accounts that come pre-filled with coins, or to cap what the bot may use.
+        self.budget = float(budget) if budget else None
+        self._bars: dict = {}
+
+    def _get_bars(self, sym: str):
+        if sym not in self._bars:
+            self._bars[sym] = self.b.daily_bars(sym, 320)
+        return self._bars[sym]
+
+    def _budget_equity(self) -> float:
+        s = self.st.state
+        eq = self.budget + s.get("budget_realized", 0.0)
+        for sym, mem in s["positions"].items():
+            if mem.get("status") == "open":
+                try:
+                    eq += mem["side"] * mem["qty"] * (self._get_bars(sym)[-1].c - mem["entry"])
+                except (BrokerError, IndexError):
+                    pass
+        return eq
 
     def run_once(self, now: datetime | None = None) -> str:
         now = now or datetime.now(timezone.utc)
         today = now.strftime("%Y-%m-%d")
         s = self.st.state
-        acct = self.b.account()
-        equity = acct.equity
+        self._bars = {}
+        if self.budget:
+            s.setdefault("budget_realized", 0.0)
+            equity, broker_prev = self._budget_equity(), 0.0
+            open_count = sum(1 for m in s["positions"].values() if m.get("status") in ("open", "pending"))
+        else:
+            acct = self.b.account()
+            equity, broker_prev = acct.equity, acct.last_equity
+            open_count = len(self.b.open_positions())
         # equity at the previous close: the broker's figure if it has one, else the bot's last run on an earlier day
         if s["last_equity_date"] != today:
             s["prev_equity"] = s["last_equity"]
-        prev = acct.last_equity or s.get("prev_equity") or equity
+        prev = broker_prev or s.get("prev_equity") or equity
         if s["start_equity"] is None:
-            s["start_equity"] = equity
+            s["start_equity"] = self.budget or equity
         s["peak_equity"] = max(s["peak_equity"] or equity, equity)
-        open_count = len(self.b.open_positions())
         block = entry_block_reason(equity, prev, s["peak_equity"], open_count, self.limits)
         decisions: list[Decision] = []
         for sym in self.symbols:
@@ -62,6 +89,8 @@ class Bot:
             decisions.append(d)
             self.st.append("journal.csv", {"date": today, "symbol": sym, "close": round(d.close, 8), "score": d.score,
                                            "action": d.action, "equity": round(equity, 2)})
+        if self.budget:
+            equity = self._budget_equity()
         day_pnl = equity - prev
         total = equity - s["start_equity"]
         if s["last_equity_date"] != today and not self.dry:
@@ -78,7 +107,7 @@ class Bot:
 
     def _symbol(self, sym: str, equity: float, block: str | None, today: str) -> Decision:
         s, r = self.st.state, self.rules
-        bars = self.b.daily_bars(sym, 320)
+        bars = self._get_bars(sym)
         if len(bars) < 80:
             return Decision(sym, bars[-1].c if bars else 0.0, 0, f"Skipped: only {len(bars)} daily bars available", [])
         ind = compute(bars)
@@ -86,8 +115,16 @@ class Bot:
         last = bars[-1]
         sig = analyze(bars, ind, i, r)
         new_bar = last.t > s["last_bar"].get(sym, 0)
-        pos = self.b.position(sym)
         mem = s["positions"].get(sym)
+        if self.budget:
+            # only the bot's own trade counts; coins already in the account are ignored
+            pos = None
+            if mem and mem.get("status") == "pending" and not self.b.has_pending_entry(sym) and self.b.has_open_stop(sym):
+                mem["status"] = "open"
+            if mem and mem.get("status") == "open" and self.b.has_open_stop(sym):
+                pos = Position(sym, mem["side"] * mem["qty"], mem["entry"])
+        else:
+            pos = self.b.position(sym)
 
         def done(action: str) -> Decision:
             if not self.dry:
@@ -147,7 +184,7 @@ class Bot:
             pnl = pos.side * abs(pos.qty) * (last.c - mem["entry"])
             if self.dry:
                 return done(f"[dry run] would CLOSE (chart turned, score {sig.score:+d})")
-            self.b.close(sym)
+            self.b.close(sym, abs(pos.qty) if self.budget else None)
             self._log_trade(sym, mem, today, last.c, pnl, "Chart turned against trade")
             s["positions"].pop(sym, None)
             return done(f"CLOSE at the open: chart turned against the trade (est. P&L {_money(pnl, True)})")
@@ -165,6 +202,8 @@ class Bot:
     def _log_trade(self, sym: str, mem: dict, today: str, exit_px: float, pnl: float, why: str) -> None:
         if self.dry:
             return
+        if self.budget:
+            self.st.state["budget_realized"] = self.st.state.get("budget_realized", 0.0) + pnl
         self.st.append("trades.csv", {"symbol": sym, "side": "long" if mem["side"] > 0 else "short",
                                       "opened": mem["opened"], "closed": today, "entry": round(mem["entry"], 8),
                                       "exit_est": round(exit_px, 8), "pnl_est": round(pnl, 2),
@@ -173,7 +212,7 @@ class Bot:
     def _report(self, today, equity, day_pnl, total, start, decisions, block) -> str:
         mode = "LIVE" if self.b.is_live else "PAPER"
         lines = [f"# Sentinel daily run · {today} · {self.b.name} {mode}{' · DRY RUN' if self.dry else ''}", "",
-                 f"- Equity: {_money(equity)}",
+                 f"- {'Bot budget value' if self.budget else 'Equity'}: {_money(equity)}",
                  f"- Today: {_money(day_pnl, True)} ({day_pnl / (equity - day_pnl) * 100 if equity - day_pnl else 0:+.2f}%)",
                  f"- Since start: {_money(total, True)} ({total / start * 100 if start else 0:+.2f}%)"]
         if block:

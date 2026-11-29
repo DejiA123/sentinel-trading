@@ -1,0 +1,48 @@
+name: Sentinel practice trading
+
+on:
+  schedule:
+    - cron: "17 0 * * *"   # every day at 00:17 UTC, just after the daily candle closes
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "check = test the connection only · dry-run = show today's decision, send nothing · run = trade on the practice account"
+        type: choice
+        default: check
+        options: [check, dry-run, run]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: sentinel-practice
+  cancel-in-progress: false
+
+jobs:
+  trade:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements.txt
+      - name: Run the bot
+        env:
+          BINANCE_API_KEY: ${{ secrets.BINANCE_API_KEY }}
+          BINANCE_API_SECRET: ${{ secrets.BINANCE_API_SECRET }}
+          MODE: ${{ github.event.inputs.mode || 'run' }}
+        run: |
+          case "$MODE" in
+            check)   python -m sentinel --config config.testnet.toml check ;;
+            dry-run) python -m sentinel --config config.testnet.toml run --dry-run ;;
+            run)     python -m sentinel --config config.testnet.toml run ;;
+          esac
+      - name: Save the bot's memory and report
+        if: github.event_name == 'schedule' || github.event.inputs.mode == 'run'
+        run: |
+          git config user.name "sentinel-bot"
+          git config user.email "sentinel-bot@users.noreply.github.com"
+          git add data-testnet
+          git commit -m "Practice run $(date -u +%F)" || echo "Nothing new to save"
+          git push

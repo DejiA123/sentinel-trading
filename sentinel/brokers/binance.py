@@ -21,6 +21,7 @@ from .base import Account, Broker, BrokerError, Position
 
 LIVE_URL = "https://api.binance.com"
 TESTNET_URL = "https://testnet.binance.vision"
+MARKET_DATA_URL = "https://data-api.binance.vision"  # real market prices, public, no key needed
 
 
 def _floor_step(x: float, step: float) -> float:
@@ -80,7 +81,13 @@ class BinanceBroker(Broker):
         return self._info[symbol]
 
     def daily_bars(self, symbol: str, limit: int = 300) -> list[Bar]:
-        rows = self._req("GET", "/api/v3/klines", {"symbol": symbol, "interval": "1d", "limit": min(1000, limit + 1)})
+        # Decisions always use real market prices. On the practice exchange only the orders are placed there,
+        # because its own prices can drift away from the real market.
+        params = urlencode({"symbol": symbol, "interval": "1d", "limit": min(1000, limit + 1)})
+        r = self.s.request("GET", f"{MARKET_DATA_URL}/api/v3/klines?{params}", timeout=20)
+        if r.status_code >= 400:
+            raise BrokerError(f"Binance market data -> {r.status_code}: {r.text[:200]}")
+        rows = r.json()
         now_ms = time.time() * 1000
         bars = [Bar(int(r[0] // 1000), float(r[1]), float(r[2]), float(r[3]), float(r[4]), float(r[5]))
                 for r in rows if r[6] < now_ms]  # drop the bar still in progress
@@ -149,6 +156,9 @@ class BinanceBroker(Broker):
     def has_pending_entry(self, symbol: str) -> bool:
         return False  # market orders on Binance fill immediately
 
+    def has_open_stop(self, symbol: str) -> bool:
+        return bool(self._stops(symbol))
+
     def set_stop(self, symbol: str, side: int, qty: float, stop_price: float) -> None:
         stops = self._stops(symbol)
         if stops and float(stops[0]["stopPrice"]) >= stop_price - 1e-12:
@@ -156,13 +166,13 @@ class BinanceBroker(Broker):
         for o in stops:
             self._req("DELETE", "/api/v3/order", {"symbol": symbol, "orderId": o["orderId"]}, signed=True)
         held = self._balances().get(self.info(symbol)["base"], 0.0)
-        self._place_stop(symbol, held, stop_price)
+        self._place_stop(symbol, min(held, qty) if qty else held, stop_price)
 
-    def close(self, symbol: str) -> None:
-        for o in self._req("GET", "/api/v3/openOrders", {"symbol": symbol}, signed=True):
+    def close(self, symbol: str, qty: float | None = None) -> None:
+        for o in self._stops(symbol):
             self._req("DELETE", "/api/v3/order", {"symbol": symbol, "orderId": o["orderId"]}, signed=True)
         held = self._balances().get(self.info(symbol)["base"], 0.0)
-        q = _floor_step(held, self.info(symbol)["step"])
+        q = _floor_step(min(held, qty) if qty else held, self.info(symbol)["step"])
         if q > 0:
             self._req("POST", "/api/v3/order", {"symbol": symbol, "side": "SELL", "type": "MARKET",
                                                 "quantity": f"{q:.8f}".rstrip("0").rstrip(".")}, signed=True)

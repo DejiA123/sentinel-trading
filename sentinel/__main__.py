@@ -106,7 +106,8 @@ def cmd_demo(a) -> None:
 def cmd_run(a, cfg) -> None:
     broker = make_broker(cfg)
     store = Store(cfg.get("data_dir", "data"))
-    bot = Bot(broker, store, cfg["symbols"], limits_from(cfg), allow_shorts=cfg.get("allow_shorts", False), dry_run=a.dry_run)
+    bot = Bot(broker, store, cfg["symbols"], limits_from(cfg), allow_shorts=cfg.get("allow_shorts", False),
+              dry_run=a.dry_run, budget=cfg.get("budget"))
     bot.run_once()
 
 
@@ -130,7 +131,11 @@ def cmd_status(cfg) -> None:
         broker = make_broker(cfg)
         acct = broker.account()
         print(f"{broker.name} {'LIVE' if broker.is_live else 'PAPER'} · equity ${acct.equity:,.2f}")
-        for p in broker.open_positions():
+        if cfg.get("budget"):
+            print(f"Budget mode: the bot trades its own {cfg['budget']:,} and ignores other coins in the account.")
+            for sym, m in store.state["positions"].items():
+                print(f"  {sym:<10} {'LONG ' if m['side'] > 0 else 'SHORT'} {m['qty']:g} @ {m['entry']:.6g}   stop {m['stop']:.6g}   ({m.get('status')})")
+        for p in ([] if cfg.get("budget") else broker.open_positions()):
             mem = store.state["positions"].get(p.symbol) or store.state["positions"].get(p.symbol.replace("USD", "/USD"), {})
             print(f"  {p.symbol:<10} {'LONG ' if p.qty > 0 else 'SHORT'} {abs(p.qty):g} @ {p.avg_entry or mem.get('entry', 0):.6g}   stop {mem.get('stop', float('nan')):.6g}")
     except BrokerError as e:

@@ -64,5 +64,9 @@ class Broker(ABC):
         """True if an entry order for the symbol was sent but has not filled yet."""
 
     @abstractmethod
-    def close(self, symbol: str) -> None:
-        """Cancel the symbol's stop and close the position at market."""
+    def has_open_stop(self, symbol: str) -> bool:
+        """True if the bot's protective stop for the symbol is still resting at the broker."""
+
+    @abstractmethod
+    def close(self, symbol: str, qty: float | None = None) -> None:
+        """Cancel the symbol's stop and close the position at market (only `qty` of it, if given)."""

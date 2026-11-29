@@ -1,0 +1,19 @@
+# Practice trading on the Binance Spot testnet (pretend money), run daily by GitHub Actions.
+# Keys come from the repository secrets BINANCE_API_KEY and BINANCE_API_SECRET, never from this file.
+
+broker = "binance"
+mode = "paper"             # testnet: pretend money only
+symbols = ["BTCUSDT"]      # the testnet has no euro pairs; USDT is a dollar coin (1 USDT ≈ $1)
+allow_shorts = false       # Binance Spot can only buy, not short
+data_dir = "data-testnet"  # the bot's memory and daily reports, saved back to the repo after each run
+
+# Practice accounts come pre-filled with lots of pretend coins. Budget mode makes the bot
+# behave like an account with 500: it sizes trades on 500 and ignores coins it didn't buy.
+budget = 500
+
+[risk]
+risk_pct = 1.0             # about 5 USDT lost if a trade's safety exit is hit
+max_position_pct = 100     # never more than the budget in one trade (no borrowing)
+max_open_positions = 1
+max_daily_loss_pct = 0     # off
+max_drawdown_pct = 15      # stop opening trades if the budget falls 15% below its best

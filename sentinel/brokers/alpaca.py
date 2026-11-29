@@ -189,7 +189,11 @@ class AlpacaBroker(Broker):
                 patch["limit_price"] = body["limit_price"]
             self._api("PATCH", f"/v2/orders/{o['id']}", json=patch)
 
-    def close(self, symbol: str) -> None:
+    def has_open_stop(self, symbol: str) -> bool:
+        return bool(self._open_stops(symbol))
+
+    def close(self, symbol: str, qty: float | None = None) -> None:
         for o in self._open_stops(symbol):
             self._api("DELETE", f"/v2/orders/{o['id']}", ok404=True)
-        self._api("DELETE", f"/v2/positions/{symbol.replace('/', '')}", ok404=True)
+        params = {"qty": f"{qty:.6f}" if _is_crypto(symbol) else str(int(qty))} if qty else None
+        self._api("DELETE", f"/v2/positions/{symbol.replace('/', '')}", ok404=True, params=params)

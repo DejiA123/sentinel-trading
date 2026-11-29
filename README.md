@@ -115,6 +115,8 @@ If either step 2 or step 3 is missing, the bot refuses to connect to a live acco
 |---|---|
 | `dashboard/index.html` | Sentinel Desk dashboard: open it in a browser to see the AI's daily call and profit and loss |
 | `HANDOFF.md` | Project status and next steps |
+| `config.testnet.toml` | Practice-account settings with budget mode, used by the daily GitHub Actions run |
+| `.github/workflows/sentinel-practice.yml` | Runs the bot every day on the Binance practice account |
 | `netlify.toml` | Tells Netlify to publish the `dashboard` folder as a website |
 | `sentinel/strategy.py` | Chart reading and scoring |
 | `sentinel/indicators.py` | EMA, RSI, ATR, ADX, MACD, 20-day channel (each value uses only past bars) |

@@ -10,7 +10,7 @@ Where the project stands, for picking it up in a new chat.
 | `sentinel/` | The trading bot (Python). It places real orders through **Alpaca** (US stocks and crypto, in USD) or **Binance** (crypto, including euro pairs like `BTCEUR`). |
 | `config.100eur.toml` | Ready-made setup for a €100 account: Binance `BTCEUR`, practice mode, about €1 risk per trade, no daily stop, pause at €5 below the peak. |
 | `README.md` | Full setup and usage instructions. |
-| `tests/` | 15 tests. Run them with `python -m pytest -q` (all pass). |
+| `tests/` | 19 tests. Run them with `python -m pytest -q` (all pass). |
 
 The published dashboard (private to the owner) is at https://claude.ai/artifact/Jg9zMWWSUVDtc6duC8Je9v. `dashboard/index.html` is the same page.
 
@@ -30,6 +30,16 @@ The published dashboard (private to the owner) is at https://claude.ai/artifact/
 - Start with €100, in euros
 - Losses around 1% per trade
 - No daily stop after a losing day
+
+## Practice trading on GitHub Actions (step 2)
+
+- `.github/workflows/sentinel-practice.yml` runs the bot every day at 00:17 UTC on the **Binance Spot testnet** (pretend money), using `config.testnet.toml`.
+- Keys are repository secrets `BINANCE_API_KEY` and `BINANCE_API_SECRET` (from testnet.binance.vision). They are never in the code.
+- **Budget mode** (`budget = 500`): practice accounts come pre-filled with coins. The bot sizes trades on 500 USDT, ignores coins it didn't buy, closes only its own coins, and detects a stop-out by its stop order disappearing.
+- Decisions use **real** Binance market prices (data-api.binance.vision), the same as the dashboard. Only the orders go to the testnet.
+- After each run, the bot's memory and report are committed to `data-testnet/`. The latest report is `data-testnet/reports/<date>.md`.
+- Manual runs: Actions tab → "Sentinel practice trading" → Run workflow → choose `check`, `dry-run` or `run`.
+- **Unknown until the first run:** whether Binance's testnet accepts connections from GitHub's US-based servers. If it refuses (HTTP 451), run the bot from a computer in Europe instead.
 
 ## Results so far (practice data only)
 

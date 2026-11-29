@@ -59,7 +59,10 @@ class SimBroker(Broker):
         if symbol in self.pos:
             self.pos[symbol]["stop"] = stop_price
 
-    def close(self, symbol: str) -> None:
+    def has_open_stop(self, symbol: str) -> bool:
+        return symbol in self.pos
+
+    def close(self, symbol: str, qty: float | None = None) -> None:
         if symbol in self.pos:
             self.pending[symbol] = {"exit": True}
 
