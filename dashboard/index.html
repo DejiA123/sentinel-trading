@@ -113,6 +113,15 @@ td.r,th.r{text-align:right}
 .story{margin:0;font-size:16px;line-height:1.5;max-width:75ch;text-wrap:pretty}
 .story b{font-family:var(--f-mono);font-variant-numeric:tabular-nums;font-weight:600}
 .toast.err{color:var(--down)}
+.sect{display:flex;flex-direction:column;gap:2px}
+.sect h2{font-family:var(--f-display);font-size:16px;letter-spacing:.08em;text-transform:uppercase;margin:0;font-weight:600}
+.live{border-color:color-mix(in srgb,var(--up) 45%,var(--line));display:flex;flex-direction:column;gap:12px}
+.livep{margin:0;max-width:80ch;color:var(--muted);font-size:13.5px}
+.liverow{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end}
+.livegrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px}
+.others{display:flex;flex-wrap:wrap;gap:8px;align-items:center;font-size:12.5px;color:var(--muted)}
+.others button{padding:4px 10px;font-size:12px}
+button:disabled{opacity:.6;cursor:default}
 footer{font-size:12px;color:var(--muted);display:flex;flex-wrap:wrap;gap:6px 18px;justify-content:space-between}
 footer a{color:var(--muted)}
 @media (prefers-reduced-motion: reduce){*{transition:none!important}}
@@ -134,9 +143,8 @@ footer a{color:var(--muted)}
     <div class="field">
       <label for="market">Market</label>
       <select id="market">
-        <optgroup label="Real prices">
+        <optgroup label="Real prices" id="realGroup">
           <option value="real-btc" selected>Bitcoin (BTC/EUR), real prices</option>
-          <option value="real-eth">Ethereum (ETH/EUR), real prices</option>
         </optgroup>
         <optgroup label="Made-up practice markets">
           <option value="crypto">Made up: Bitcoin-like (big swings)</option>
@@ -178,6 +186,40 @@ footer a{color:var(--muted)}
     <div><b>3</b><span><strong>Protects your money.</strong> Every trade has a safety exit that limits the loss.</span></div>
   </section>
 
+  <section class="card live" id="liveCard" aria-label="Live test">
+    <div class="cardhead" style="margin:0">
+      <h2>Live test: from now on</h2>
+      <span class="pill"><span class="dot live"></span><span id="livePrice">Live price: loading…</span></span>
+    </div>
+    <div id="liveSetup">
+      <p class="livep">Start a live test and the AI trades practice money on real prices from this moment on. Nothing is decided with hindsight: each day only counts once its prices have closed at midnight UTC. Come back any time to see how it's really doing.</p>
+      <div class="liverow" style="margin-top:10px">
+        <div class="field"><label for="liveDays">Run for</label>
+          <select id="liveDays"><option value="7">1 week</option><option value="14">2 weeks</option><option value="30" selected>1 month</option><option value="91">3 months</option><option value="182">6 months</option><option value="0">Until I stop it</option></select></div>
+        <button class="primary" id="liveStart" type="button">● Start live test</button>
+        <span class="sub" id="liveSetupNote">Uses the coin, starting money and "most to lose" settings above.</span>
+      </div>
+    </div>
+    <div id="liveRun" hidden>
+      <div class="livegrid">
+        <div class="kpi hero"><span class="label">Money now</span><span class="v" id="lNow">—</span><span class="s" id="lChange">—</span></div>
+        <div class="kpi"><span class="label">Status</span><span class="v" id="lStatus">—</span><span class="s" id="lDates">—</span></div>
+        <div class="kpi"><span class="label">Finished trades</span><span class="v" id="lTrades">—</span><span class="s" id="lWins">—</span></div>
+        <div class="kpi"><span class="label">Right now</span><span class="v" id="lPos">—</span><span class="s" id="lPosSub">—</span></div>
+      </div>
+      <div class="tablewrap" style="max-height:260px;margin-top:12px"><table>
+        <thead><tr><th>Date</th><th class="r">Price</th><th>What the AI did</th><th class="r">Made that day</th><th class="r">Your total</th></tr></thead>
+        <tbody id="liveJournal"></tbody>
+      </table></div>
+      <div class="liverow" style="margin-top:10px"><span class="sub" id="liveSettings"></span><div class="spacer"></div><button id="liveStop" type="button">Stop this live test</button></div>
+    </div>
+    <div class="others" id="liveOthers" hidden></div>
+  </section>
+
+  <div class="sect">
+    <h2>Past prices test</h2>
+    <span class="sub">What the AI would have done over the time period you picked.</span>
+  </div>
   <p class="story" id="story">Loading real Bitcoin prices…</p>
 
   <section class="kpis" aria-label="Performance">
@@ -250,6 +292,15 @@ footer a{color:var(--muted)}
         <tbody id="trades"></tbody>
       </table></div>
     </div>
+  </section>
+
+  <section class="card" id="compareCard">
+    <div class="cardhead"><h2>Compare coins</h2><button id="compareBtn" type="button">Compare all coins for this time period</button></div>
+    <p class="sub" id="compareNote" style="margin:0 0 10px">See which coins the AI did best on over the time period you picked, with your starting money and "most to lose" settings. These are past results: last month's best coin is often not next month's.</p>
+    <div class="tablewrap"><table>
+      <thead><tr><th>Coin</th><th class="r">AI result</th><th class="r">Growth</th><th class="r">Trades won</th><th class="r">Just buying and holding</th><th></th></tr></thead>
+      <tbody id="compareBody"><tr><td colspan="6" class="muted">Tap "Compare all coins" to fill this table.</td></tr></tbody>
+    </table></div>
   </section>
 
   <footer>
@@ -505,7 +556,8 @@ function opts(){ return { capital: Math.max(10, +$("capital").value || 100), ris
 function loadBars(b, meta){
   bars = b; ind = indicators(bars);
   const step = bars.length > 1 ? bars[1].t - bars[0].t : 86400; intraday = step < 86400 * 0.9 && meta.imported;
-  dec = meta.dec ?? (bars[bars.length - 1].c < 10 ? 5 : bars[bars.length - 1].c < 1000 ? 2 : 0);
+  const lastC = bars[bars.length - 1].c;
+  dec = meta.dec ?? (lastC < 1 ? 4 : lastC < 10 ? 3 : lastC < 1000 ? 2 : 0);
   symbol = meta.name; annual = meta.annual || 252; isImported = !!meta.imported;
   const fmt = priceFmt();
   scores = bars.map((_, i) => analyze(bars, ind, i, fmt));
@@ -524,62 +576,248 @@ function priceFmt(){ return v => (isImported ? "" : "€") + v.toLocaleString("e
 function loadSim(){ const k = $("market").value; loadBars(simulate(k, seed), { ...PRESETS[k] }); }
 
 /* ---------- Real daily prices in euros (Binance, with Coinbase as backup) ---------- */
-const REAL = { "real-btc": { sym: "BTC", name: "Bitcoin (BTC/EUR)", dec: 0 }, "real-eth": { sym: "ETH", name: "Ethereum (ETH/EUR)", dec: 2 } };
+const COINS = [["BTC", "Bitcoin"], ["ETH", "Ethereum"], ["SOL", "Solana"], ["XRP", "XRP"], ["BNB", "BNB"], ["ADA", "Cardano"], ["DOGE", "Dogecoin"], ["LINK", "Chainlink"], ["AVAX", "Avalanche"], ["DOT", "Polkadot"], ["LTC", "Litecoin"]];
+const REAL = Object.fromEntries(COINS.map(([sym, n]) => ["real-" + sym.toLowerCase(), { sym, name: `${n} (${sym}/EUR)` }]));
+$("realGroup").innerHTML = COINS.map(([sym, n]) => `<option value="real-${sym.toLowerCase()}"${sym === "BTC" ? " selected" : ""}>${n} (${sym}/EUR), real prices</option>`).join("");
 async function getJSON(url){
   const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), 9000);
   try { const r = await fetch(url, { signal: ctl.signal }); if (!r.ok) throw new Error(r.status); return await r.json(); }
   finally { clearTimeout(timer); }
 }
-function cleanBars(list){
+function splitBars(list){
+  // closed daily candles for the AI, plus today's candle that is still forming (for the chart only)
   const seen = new Set(), now = Date.now() / 1000;
-  return list.filter(x => [x.o, x.h, x.l, x.c].every(isFinite) && x.t + 86400 <= now && !seen.has(x.t) && seen.add(x.t)).sort((a, b) => a.t - b.t);
+  const all = list.filter(x => [x.o, x.h, x.l, x.c].every(isFinite) && !seen.has(x.t) && seen.add(x.t)).sort((a, b) => a.t - b.t);
+  return { bars: all.filter(x => x.t + 86400 <= now), live: all.find(x => x.t + 86400 > now) || null };
 }
 async function fetchDaily(sym){
   try {
     const rows = await getJSON(`https://data-api.binance.vision/api/v3/klines?symbol=${sym}EUR&interval=1d&limit=1000`);
-    const bars = cleanBars(rows.map(k => ({ t: Math.floor(k[0] / 1000), o: +k[1], h: +k[2], l: +k[3], c: +k[4], v: +k[5] })));
-    if (bars.length >= 120) return { bars, source: "Binance" };
+    const got = splitBars(rows.map(k => ({ t: Math.floor(k[0] / 1000), o: +k[1], h: +k[2], l: +k[3], c: +k[4], v: +k[5] })));
+    if (got.bars.length >= 120) return { ...got, source: "Binance" };
   } catch (_) {}
   try {
-    const out = []; let end = Math.floor(Date.now() / 86400000) * 86400;
+    const out = []; let end = Math.floor(Date.now() / 1000);
     for (let page = 0; page < 3; page++){
       const start = end - 299 * 86400;
       const rows = await getJSON(`https://api.exchange.coinbase.com/products/${sym}-EUR/candles?granularity=86400&start=${new Date(start * 1000).toISOString()}&end=${new Date(end * 1000).toISOString()}`);
       rows.forEach(c => out.push({ t: c[0], o: +c[3], h: +c[2], l: +c[1], c: +c[4], v: +c[5] }));
       end = start - 86400;
     }
-    const bars = cleanBars(out);
-    if (bars.length >= 120) return { bars, source: "Coinbase" };
+    const got = splitBars(out);
+    if (got.bars.length >= 120) return { ...got, source: "Coinbase" };
   } catch (_) {}
   return null;
 }
-let loadToken = 0;
-async function loadMarket(){
+const cache = {};
+async function fetchCoin(sym, fresh){
+  const c = cache[sym];
+  if (!fresh && c && Date.now() - c.at < 5 * 60000) return c.data;
+  const data = await fetchDaily(sym);
+  if (data) cache[sym] = { data, at: Date.now() };
+  return data;
+}
+async function fetchPrice(sym, source){
+  const tries = source === "Coinbase" ? ["cb", "bn"] : ["bn", "cb"];
+  for (const t of tries){
+    try {
+      const j = t === "bn" ? await getJSON(`https://data-api.binance.vision/api/v3/ticker/price?symbol=${sym}EUR`)
+                           : await getJSON(`https://api.exchange.coinbase.com/products/${sym}-EUR/ticker`);
+      const px = +j.price; if (px > 0) return px;
+    } catch (_) {}
+  }
+  return null;
+}
+
+let loadToken = 0, currentReal = null, liveBar = null, livePx = null, pxAt = 0, pollTimer = null;
+async function loadMarket(fresh){
   const v = $("market").value, my = ++loadToken;
   stop();
-  if (!REAL[v]){ loadSim(); return; }
+  if (!REAL[v]){ currentReal = null; liveBar = null; livePx = null; loadSim(); renderLive(); return; }
   const m = REAL[v];
   $("toast").className = "toast"; $("toast").textContent = `Loading real ${m.name} prices…`;
-  const got = await fetchDaily(m.sym);
+  const got = await fetchCoin(m.sym, fresh);
   if (my !== loadToken) return;
   if (got){
-    loadBars(got.bars, { name: m.name, dec: m.dec, annual: 365, real: true, source: got.source });
-    $("toast").textContent = `Real daily prices up to ${dateStr(got.bars[got.bars.length - 1].t)}, from ${got.source}.`;
+    currentReal = { key: v, sym: m.sym, name: m.name, source: got.source };
+    liveBar = got.live ? { ...got.live } : null;
+    livePx = liveBar ? liveBar.c : null; pxAt = Date.now();
+    loadBars(got.bars, { name: m.name, annual: 365, real: true, source: got.source });
+    $("toast").textContent = `Real daily prices up to ${dateStr(got.bars[got.bars.length - 1].t)}, from ${got.source}. Today's candle updates live.`;
+    updateLivePill(); renderLive();
+    clearInterval(pollTimer); pollTimer = setInterval(pollLive, 30000);
+    pollLive();
   } else {
-    $("market").value = "crypto"; loadSim();
+    currentReal = null; liveBar = null; livePx = null;
+    $("market").value = "crypto"; loadSim(); renderLive();
     $("toast").className = "toast err";
-    $("toast").textContent = "Couldn't load real prices right now, so this is a made-up practice market. Check your internet connection and choose Bitcoin again.";
+    $("toast").textContent = "Couldn't load real prices right now, so this is a made-up practice market. Check your internet connection and choose a real coin again.";
   }
 }
 
-/* ---------- Time period: the AI reads all history but trades only inside the period ---------- */
-function periodStart(){
-  const days = +$("period").value, end = bars.length - 1;
+/* ---------- Live price every 30 seconds; reload when a new daily candle closes ---------- */
+async function pollLive(){
+  if (!currentReal || document.hidden || !bars.length) return;
+  const nowS = Date.now() / 1000;
+  if (nowS >= bars[bars.length - 1].t + 2 * 86400 + 60){ loadMarket(true); return; }
+  const sym = currentReal.sym, px = await fetchPrice(sym, currentReal.source);
+  if (!px || !currentReal || currentReal.sym !== sym) return;
+  livePx = px; pxAt = Date.now();
+  const t = bars[bars.length - 1].t + 86400;
+  if (!liveBar || liveBar.t !== t) liveBar = { t, o: px, h: px, l: px, c: px };
+  liveBar.h = Math.max(liveBar.h, px); liveBar.l = Math.min(liveBar.l, px); liveBar.c = px;
+  showLiveBar(); updateLivePill(); renderLive();
+}
+document.addEventListener("visibilitychange", () => { if (!document.hidden) pollLive(); });
+function showLiveBar(){
+  if (candle && liveBar && cut === bars.length - 1) candle.update({ time: liveBar.t, open: liveBar.o, high: liveBar.h, low: liveBar.l, close: liveBar.c });
+}
+const clock = ms => new Date(ms).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+function updateLivePill(){
+  $("livePrice").textContent = currentReal && livePx
+    ? `${currentReal.name} live: ${priceFmt()(livePx)} · updated ${clock(pxAt)}`
+    : "Live tests need a real coin";
+}
+
+/* ---------- Live test: practice money from the moment you press Start ---------- */
+const LS_KEY = "sentinel.liveTests.v1";
+function loadTests(){ try { return JSON.parse(localStorage.getItem(LS_KEY)) || {}; } catch (_) { return {}; } }
+function saveTests(t){ try { localStorage.setItem(LS_KEY, JSON.stringify(t)); return true; } catch (_) { return false; } }
+const nextUtcMidnight = () => (Math.floor(Date.now() / 86400000) + 1) * 86400000;
+
+function liveResult(test){
+  const n = bars.length, nowS = Date.now() / 1000;
+  const endT = test.days ? test.start + test.days * 86400 : Infinity;
+  const sig = bars.findIndex(x => x.t + 86400 > test.start);      // first daily candle that closes after the start
+  if (sig < 0) return { waiting: true, endT };
+  let last = n - 1;
+  while (last > sig && bars[last].t + 86400 > endT) last--;      // candles closing after the end don't count
+  const b = bars.slice(0, last + 1), sl = {};
+  for (const key in ind) sl[key] = ind[key].slice(0, last + 1);
+  const res = backtest(b, sl, scores.slice(0, last + 1), { capital: test.capital, risk: test.risk, shorts: test.shorts, start: sig + 1 });
+  const ended = nowS >= endT;
+  let nowEq = res.equity[last];
+  if (res.pos && livePx && !ended) nowEq += res.pos.side * res.pos.qty * (livePx - b[last].c);
+  return { res, b, sig, last, ended, endT, nowEq };
+}
+
+let stopArmed = null;
+function renderLive(){
+  const tests = loadTests(), key = $("market").value, test = tests[key];
+  const others = Object.keys(tests).filter(k => k !== key && REAL[k]);
+  $("liveOthers").hidden = !others.length;
+  $("liveOthers").innerHTML = others.length ? "Your other live tests: " + others.map(k => `<button type="button" data-goto="${k}">${REAL[k].name} · since ${dateStr(tests[k].start)}</button>`).join("") : "";
+  if (!currentReal){
+    $("liveSetup").hidden = false; $("liveRun").hidden = true;
+    $("liveStart").disabled = true; $("liveSetupNote").textContent = "Live tests use real prices. Choose a real coin under Market.";
+    return;
+  }
+  $("liveStart").disabled = false; $("liveSetupNote").textContent = 'Uses the coin, starting money and "most to lose" settings above.';
+  $("liveSetup").hidden = !!test; $("liveRun").hidden = !test;
+  if (!test || !bars.length) return;
+  const r = liveResult(test), fmt = priceFmt(), nowS = Date.now() / 1000;
+  const dayNo = Math.max(1, Math.ceil((Math.min(nowS, r.endT) - test.start) / 86400));
+  const totalDays = test.days ? ` of ${test.days}` : "";
+  $("liveSettings").textContent = `${currentReal.name} · started with ${money(test.capital)} · most to lose ${test.risk}% per trade · ${test.shorts ? "also earns when prices fall" : "buys only"}`;
+  $("lDates").textContent = `Started ${dateStr(test.start)} ${clock(test.start * 1000)}` + (test.days ? ` · ends ${dateStr(r.endT)}` : " · runs until you stop it");
+  if (r.waiting){
+    $("lNow").textContent = money(test.capital); $("lNow").className = "v"; $("lChange").textContent = "No trades yet";
+    $("lStatus").textContent = `Day 1${totalDays}`;
+    $("lTrades").textContent = "0"; $("lWins").textContent = "—";
+    $("lPos").textContent = "Watching"; $("lPosSub").textContent = `First decision when today's prices close, at ${clock(nextUtcMidnight())}.`;
+    $("liveJournal").innerHTML = `<tr><td colspan="5" class="muted">The first day is still running. Come back after ${clock(nextUtcMidnight())}.</td></tr>`;
+    return;
+  }
+  const { res, b, sig, last } = r, change = r.nowEq - test.capital;
+  $("lNow").textContent = money(r.nowEq); $("lNow").className = "v " + cls(change);
+  $("lChange").textContent = `${money(change, true)} (${pct(change / test.capital * 100)}) since the start${res.pos && !r.ended ? ", with the open trade at the live price" : ""}`;
+  $("lStatus").textContent = r.ended ? "Finished" : `Day ${dayNo}${totalDays}`;
+  const closed = res.trades.filter(t => !t.open), wins = closed.filter(t => t.pnl > 0).length;
+  $("lTrades").textContent = String(closed.length); $("lWins").textContent = closed.length ? `${wins} made money, ${closed.length - wins} lost` : "None finished yet";
+  if (res.pos){
+    $("lPos").textContent = res.pos.side > 0 ? "Holding (bought)" : "Holding (short)";
+    $("lPosSub").textContent = `${res.pos.side > 0 ? "Bought" : "Sold"} at ${fmt(res.pos.entry)} · safety exit ${fmt(res.pos.stop)}`;
+  } else if (res.pending && res.pending.type === "enter" && !r.ended){
+    $("lPos").textContent = res.pending.side > 0 ? "Buying" : "Selling short"; $("lPosSub").textContent = `At the next open, ${clock(nextUtcMidnight())}`;
+  } else {
+    $("lPos").textContent = r.ended ? "Done" : "Waiting"; $("lPosSub").textContent = r.ended ? "This live test has finished." : "No clear signal yet, so the money stays safe.";
+  }
+  const rows = [];
+  if (res.pos && livePx && !r.ended){
+    const dp = r.nowEq - res.equity[last];
+    rows.push(`<tr><td class="num">Today (so far)</td><td class="r num">${fmt(livePx)}</td><td><span class="chip ${res.pos.side > 0 ? "long" : "short"}">Holding, live</span></td><td class="r num ${cls(dp)}">${money(dp, true)}</td><td class="r num ${cls(change)}">${money(change, true)}</td></tr>`);
+  }
+  for (let i = last; i >= sig; i--){
+    const dp = i > sig ? res.equity[i] - res.equity[i - 1] : 0, a = i === sig ? "Started watching" : res.actions[i], tot = res.equity[i] - test.capital;
+    const chip = /^Bought|bought\)/.test(a) ? "long" : /short/i.test(a) ? "short" : /exit|turned/.test(a) ? "open" : "flat";
+    rows.push(`<tr><td class="num">${dateStr(b[i].t)}</td><td class="r num">${fmt(b[i].c)}</td><td><span class="chip ${chip}">${a}</span></td><td class="r num ${cls(dp)}">${Math.abs(dp) < 0.005 ? "—" : money(dp, true)}</td><td class="r num ${cls(tot)}">${money(tot, true)}</td></tr>`);
+  }
+  $("liveJournal").innerHTML = rows.join("");
+}
+$("liveStart").addEventListener("click", () => {
+  if (!currentReal) return;
+  const o = opts(), tests = loadTests();
+  tests[currentReal.key] = { start: Math.floor(Date.now() / 1000), capital: o.capital, risk: o.risk, shorts: o.shorts, days: +$("liveDays").value };
+  if (!saveTests(tests)){ $("liveSetupNote").textContent = "This browser won't let the page save your live test (a private window can do this). Open the page in a normal window."; return; }
+  renderLive();
+});
+$("liveStop").addEventListener("click", () => {
+  if (!stopArmed){
+    $("liveStop").textContent = "Tap again to stop it";
+    stopArmed = setTimeout(() => { stopArmed = null; $("liveStop").textContent = "Stop this live test"; }, 4000);
+    return;
+  }
+  clearTimeout(stopArmed); stopArmed = null; $("liveStop").textContent = "Stop this live test";
+  const tests = loadTests(); delete tests[$("market").value]; saveTests(tests); renderLive();
+});
+$("liveOthers").addEventListener("click", e => {
+  const k = e.target.closest("[data-goto]")?.dataset.goto; if (!k) return;
+  $("market").value = k; isImported = false; loadMarket();
+});
+
+/* ---------- Compare coins over the chosen period ---------- */
+function periodStartOf(b){
+  const days = +$("period").value, end = b.length - 1;
   if (!days) return 0;
-  const from = bars[end].t - days * 86400;
-  let s = end; while (s > 0 && bars[s - 1].t > from) s--;
+  const from = b[end].t - days * 86400;
+  let s = end; while (s > 0 && b[s - 1].t > from) s--;
   return s;
 }
+let comparing = false;
+$("compareBtn").addEventListener("click", async () => {
+  if (comparing) return; comparing = true; $("compareBtn").disabled = true;
+  const o = opts(), sel = $("period"), rows = [];
+  const draw = () => {
+    const ok = rows.filter(r => r.st).sort((a, c) => c.st.net - a.st.net), bad = rows.filter(r => !r.st);
+    $("compareBody").innerHTML = ok.map(r => `<tr><td>${r.name}</td><td class="r num ${cls(r.st.net)}">${money(r.st.net, true)}</td><td class="r num ${cls(r.st.ret)}">${pct(r.st.ret)}</td><td class="r num">${r.st.n ? `${r.wins} of ${r.st.n}` : "—"}</td><td class="r num ${cls(r.st.bh)}">${pct(r.st.bh)}</td><td><button type="button" data-show="real-${r.sym.toLowerCase()}">Show</button></td></tr>`).join("")
+      + bad.map(r => `<tr><td>${r.name}</td><td colspan="5" class="muted">Prices not available right now</td></tr>`).join("")
+      + (rows.length < COINS.length ? `<tr><td colspan="6" class="muted">Loading ${COINS[rows.length][1]}…</td></tr>` : "");
+  };
+  draw();
+  for (const [sym, n] of COINS){
+    let row = { sym, name: `${n} (${sym}/EUR)` };
+    try {
+      const got = await fetchCoin(sym);
+      if (got){
+        const b = got.bars, indX = indicators(b), sc = b.map((_, i) => analyze(b, indX, i, v => String(v)));
+        const st0 = periodStartOf(b), w0 = Math.max(0, st0 - 1);
+        const res = backtest(b, indX, sc, { ...o, start: st0 });
+        row.st = stats({ equity: res.equity.slice(w0), trades: res.trades }, b.slice(w0), o, 365);
+        row.wins = res.trades.filter(t => !t.open && t.pnl > 0).length;
+      }
+    } catch (_) {}
+    rows.push(row); draw();
+  }
+  $("compareNote").textContent = `Over ${sel.options[sel.selectedIndex].text.toLowerCase()}, starting with ${money(o.capital)} and ${o.risk}% most to lose per trade. These are past results: last period's best coin is often not the next one's.`;
+  comparing = false; $("compareBtn").disabled = false;
+});
+$("compareBody").addEventListener("click", e => {
+  const k = e.target.closest("[data-show]")?.dataset.show; if (!k) return;
+  $("market").value = k; isImported = false; loadMarket(); window.scrollTo({ top: 0, behavior: "smooth" });
+});
+
+/* ---------- Time period: the AI reads all history but trades only inside the period ---------- */
+function periodStart(){ return periodStartOf(bars); }
 function periodText(count){
   const sel = $("period"), days = +sel.value;
   const weekends = intraday || bars.some(x => [0, 6].includes(new Date(x.t * 1000).getUTCDay()));
@@ -640,24 +878,26 @@ function render(k, fit){
     const ref = b[w0].c;
     eqSeries.setData(b.slice(w0).map((x, j) => ({ time: x.t, value: res.equity[w0 + j] })));
     bhSeries.setData(b.slice(w0).map(x => ({ time: x.t, value: o.capital * x.c / ref })));
+    if (k === bars.length - 1) showLiveBar();
     priceChart.timeScale().fitContent(); equityChart.timeScale().fitContent();
   }
 
   // today's call
   const sc = scores[k], last = b[b.length - 1];
+  const live = currentReal && livePx && k === bars.length - 1, nowPx = live ? livePx : last.c, nowLabel = live ? "Price now (live)" : "Price now";
   $("callDate").textContent = dateStr(last.t);
   const box = $("signalBox"); box.className = "signal";
   const plan = [];
   const atr = sl.atr[k];
   if (res.pos){
-    const p = res.pos, unreal = p.side * p.qty * (last.c - p.entry);
+    const p = res.pos, unreal = p.side * p.qty * (nowPx - p.entry);
     const exiting = res.pending && res.pending.type === "exit";
     box.classList.add(p.side > 0 ? "long" : "short");
     $("signalAct").textContent = exiting ? "CLOSE THE TRADE" : "HOLD";
     $("signalSub").textContent = exiting ? "The chart turned against this trade, so the AI gets out tomorrow morning."
       : p.side > 0 ? `It bought on ${dateStr(p.t)} and is keeping the trade while the price rises.`
       : `It sold short on ${dateStr(p.t)}, so it earns while the price falls.`;
-    plan.push([p.side > 0 ? "Bought at" : "Sold short at", fmt(p.entry)], ["Price now", fmt(last.c)], ["Safety exit at", fmt(p.stop)], ["Amount", qtyStr(p.qty) + " units"], ["Profit so far", `<span class="${cls(unreal)}">${money(unreal, true)}</span>`]);
+    plan.push([p.side > 0 ? "Bought at" : "Sold short at", fmt(p.entry)], [nowLabel, fmt(nowPx)], ["Safety exit at", fmt(p.stop)], ["Amount", qtyStr(p.qty) + " units"], ["Profit so far", `<span class="${cls(unreal)}">${money(unreal, true)}</span>`]);
   } else if (res.pending && res.pending.type === "enter"){
     const side = res.pending.side, stopDist = RULES.atrStop * atr, eq = res.equity[res.equity.length - 1];
     const qty = Math.min(eq * o.risk / 100 / stopDist, eq * RULES.maxLeverage / last.c);
@@ -669,7 +909,7 @@ function render(k, fit){
   } else {
     $("signalAct").textContent = "WAIT";
     $("signalSub").textContent = sc.ready ? "The signs don't agree yet, so the AI keeps your money safe and does nothing today." : "Still learning this chart.";
-    plan.push(["Price now", fmt(last.c)], ["Cash ready", money(res.equity[res.equity.length - 1])]);
+    plan.push([nowLabel, fmt(nowPx)], ["Cash ready", money(res.equity[res.equity.length - 1])]);
   }
   $("plan").innerHTML = plan.map(([a, v]) => `<dt>${a}</dt><dd>${v}</dd>`).join("");
   $("meterPin").style.left = (50 + sc.score / 2) + "%";
