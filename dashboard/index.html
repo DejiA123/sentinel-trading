@@ -119,6 +119,7 @@ td.r,th.r{text-align:right}
 .livep{margin:0;max-width:80ch;color:var(--muted);font-size:13.5px}
 .liverow{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end}
 .livegrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px}
+.livegrid .kpi .v{white-space:normal;overflow:visible}
 .others{display:flex;flex-wrap:wrap;gap:8px;align-items:center;font-size:12.5px;color:var(--muted)}
 .others button{padding:4px 10px;font-size:12px}
 button:disabled{opacity:.6;cursor:default}
@@ -696,9 +697,19 @@ function liveResult(test){
   for (const key in ind) sl[key] = ind[key].slice(0, last + 1);
   const res = backtest(b, sl, scores.slice(0, last + 1), { capital: test.capital, risk: test.risk, shorts: test.shorts, start: sig + 1 });
   const ended = nowS >= endT;
-  let nowEq = res.equity[last];
+  let nowEq = res.equity[last], today = null;
   if (res.pos && livePx && !ended) nowEq += res.pos.side * res.pos.qty * (livePx - b[last].c);
-  return { res, b, sig, last, ended, endT, nowEq };
+  // a trade decided at the last close has already opened at today's open (midnight UTC): show it live
+  if (!ended && !res.pos && res.pending && res.pending.type === "enter" && last === n - 1 && liveBar && liveBar.t === b[last].t + 86400){
+    const side = res.pending.side, o = liveBar.o, eq = res.equity[last], cost = RULES.costPct / 100;
+    const dist = RULES.atrStop * ind.atr[last], qty = Math.min(eq * test.risk / 100 / dist, eq * RULES.maxLeverage / o);
+    const stop = o - side * dist, hit = side > 0 ? liveBar.l <= stop : liveBar.h >= stop;
+    const exitPx = hit ? stop : (livePx || liveBar.c);
+    const pnl = side * qty * (exitPx - o) - qty * o * cost - (hit ? qty * stop * cost : 0);
+    today = { side, entry: o, stop, qty, pnl, hit };
+    nowEq = eq + pnl;
+  }
+  return { res, b, sig, last, ended, endT, nowEq, today };
 }
 
 let stopArmed = null;
@@ -730,11 +741,15 @@ function renderLive(){
   }
   const { res, b, sig, last } = r, change = r.nowEq - test.capital;
   $("lNow").textContent = money(r.nowEq); $("lNow").className = "v " + cls(change);
-  $("lChange").textContent = `${money(change, true)} (${pct(change / test.capital * 100)}) since the start${res.pos && !r.ended ? ", with the open trade at the live price" : ""}`;
+  $("lChange").textContent = `${money(change, true)} (${pct(change / test.capital * 100)}) since the start${(res.pos || r.today) && !r.ended ? ", with the open trade at the live price" : ""}`;
   $("lStatus").textContent = r.ended ? "Finished" : `Day ${dayNo}${totalDays}`;
   const closed = res.trades.filter(t => !t.open), wins = closed.filter(t => t.pnl > 0).length;
   $("lTrades").textContent = String(closed.length); $("lWins").textContent = closed.length ? `${wins} made money, ${closed.length - wins} lost` : "None finished yet";
-  if (res.pos){
+  if (r.today){
+    const t = r.today;
+    $("lPos").textContent = t.hit ? "Safety exit hit" : t.side > 0 ? "Holding (bought)" : "Holding (short)";
+    $("lPosSub").textContent = `${t.side > 0 ? "Bought" : "Sold short"} at ${fmt(t.entry)} at ${clock(liveBar.t * 1000)} · safety exit ${fmt(t.stop)}`;
+  } else if (res.pos){
     $("lPos").textContent = res.pos.side > 0 ? "Holding (bought)" : "Holding (short)";
     $("lPosSub").textContent = `${res.pos.side > 0 ? "Bought" : "Sold"} at ${fmt(res.pos.entry)} · safety exit ${fmt(res.pos.stop)}`;
   } else if (res.pending && res.pending.type === "enter" && !r.ended){
@@ -743,6 +758,10 @@ function renderLive(){
     $("lPos").textContent = r.ended ? "Done" : "Waiting"; $("lPosSub").textContent = r.ended ? "This live test has finished." : "No clear signal yet, so the money stays safe.";
   }
   const rows = [];
+  if (r.today){
+    const t = r.today, a = t.hit ? "Safety exit hit" : `${t.side > 0 ? "Bought" : "Sold short"} at ${clock(liveBar.t * 1000)}`;
+    rows.push(`<tr><td class="num">Today (so far)</td><td class="r num">${fmt(livePx || liveBar.c)}</td><td><span class="chip ${t.hit ? "open" : t.side > 0 ? "long" : "short"}">${a}</span></td><td class="r num ${cls(t.pnl)}">${money(t.pnl, true)}</td><td class="r num ${cls(change)}">${money(change, true)}</td></tr>`);
+  }
   if (res.pos && livePx && !r.ended){
     const dp = r.nowEq - res.equity[last];
     rows.push(`<tr><td class="num">Today (so far)</td><td class="r num">${fmt(livePx)}</td><td><span class="chip ${res.pos.side > 0 ? "long" : "short"}">Holding, live</span></td><td class="r num ${cls(dp)}">${money(dp, true)}</td><td class="r num ${cls(change)}">${money(change, true)}</td></tr>`);
